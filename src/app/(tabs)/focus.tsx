@@ -1,11 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { Screen } from '@/components/layout/Screen';
 import { StartSessionPanel } from '@/components/sessions/StartSessionPanel';
+import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -77,6 +78,9 @@ export default function FocusScreen() {
     enabled: state.kind === 'idle',
     initialFilters: FOCUS_FILTERS,
   });
+
+  const selectedItem =
+    selectedId === null ? null : items.find((item) => item.id === selectedId) ?? null;
 
   useEffect(() => {
     if (filters.status !== 'Open' || filters.type !== null) {
@@ -416,60 +420,30 @@ export default function FocusScreen() {
             {items.map((item) => {
               const selected = item.id === selectedId;
               return (
-                <Fragment key={item.id}>
-                  <PressableScale
-                    accessibilityLabel={`Chọn ${item.title}`}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected }}
-                    onPress={() => setSelectedId(item.id)}
-                    scaleTo={0.98}
-                    style={[styles.itemRow, selected ? styles.itemRowSelected : null]}
-                    testID={`focus-item-${item.id}`}
-                  >
-                    <View style={[styles.radio, selected ? styles.radioSelected : null]}>
-                      {selected ? (
-                        <Ionicons color={colors.white} name="checkmark" size={13} />
-                      ) : null}
-                    </View>
-                    <View style={styles.itemCopy}>
-                      <Text numberOfLines={2} style={styles.itemTitle}>
-                        {item.title}
-                      </Text>
-                      <Text style={styles.itemMeta}>
-                        {workItemTypeLabel(item.type)} · {workItemStatusLabel(item.status)}
-                      </Text>
-                    </View>
-                  </PressableScale>
-
-                  {selected ? (
-                    <Card
-                      padding="lg"
-                      style={styles.panelCard}
-                      testID="focus-session-panel"
-                      tone="primarySoft"
-                    >
-                      <View style={styles.panelHeader}>
-                        <IconBadge
-                          iconSize={18}
-                          name="play-circle-outline"
-                          size={40}
-                          tone="surface"
-                        />
-                        <View style={styles.panelCopy}>
-                          <Text style={styles.panelEyebrow}>Sẵn sàng</Text>
-                          <Text numberOfLines={2} style={styles.panelTitle}>
-                            {item.title}
-                          </Text>
-                        </View>
-                      </View>
-                      <StartSessionPanel
-                        key={item.id}
-                        workItemId={item.id}
-                        workItemTitle={item.title}
-                      />
-                    </Card>
-                  ) : null}
-                </Fragment>
+                <PressableScale
+                  key={item.id}
+                  accessibilityLabel={`Chọn ${item.title}`}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  onPress={() => setSelectedId(item.id)}
+                  scaleTo={0.98}
+                  style={[styles.itemRow, selected ? styles.itemRowSelected : null]}
+                  testID={`focus-item-${item.id}`}
+                >
+                  <View style={[styles.radio, selected ? styles.radioSelected : null]}>
+                    {selected ? (
+                      <Ionicons color={colors.white} name="checkmark" size={13} />
+                    ) : null}
+                  </View>
+                  <View style={styles.itemCopy}>
+                    <Text numberOfLines={2} style={styles.itemTitle}>
+                      {item.title}
+                    </Text>
+                    <Text style={styles.itemMeta}>
+                      {workItemTypeLabel(item.type)} · {workItemStatusLabel(item.status)}
+                    </Text>
+                  </View>
+                </PressableScale>
               );
             })}
           </View>
@@ -496,11 +470,38 @@ export default function FocusScreen() {
         ) : null}
       </Card>
 
-      {selectedId === null ? (
+      {selectedItem === null ? (
         <View style={styles.hintRow}>
           <Ionicons color={colors.primary} name="arrow-up-circle-outline" size={20} />
           <Text style={styles.hint}>Chọn một công việc để đặt thời lượng và bắt đầu.</Text>
         </View>
+      ) : null}
+
+      {selectedItem ? (
+        <BottomSheet
+          closeLabel="Đóng"
+          closeTestID="focus-session-close"
+          onClose={() => setSelectedId(null)}
+          testID="focus-session-panel"
+          title="Bắt đầu tập trung"
+          visible
+        >
+          <View style={styles.sheetItem}>
+            <IconBadge iconSize={18} name="play-circle-outline" size={40} tone="primarySoft" />
+            <View style={styles.sheetItemCopy}>
+              <Text style={styles.sheetEyebrow}>Công việc đã chọn</Text>
+              <Text numberOfLines={2} style={styles.sheetItemTitle}>
+                {selectedItem.title}
+              </Text>
+            </View>
+          </View>
+          <StartSessionPanel
+            key={selectedItem.id}
+            onStarted={() => setSelectedId(null)}
+            workItemId={selectedItem.id}
+            workItemTitle={selectedItem.title}
+          />
+        </BottomSheet>
       ) : null}
     </Screen>
   );
@@ -886,23 +887,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
   },
-  panelCard: {
-    gap: spacing.md,
-  },
-  panelHeader: {
+  sheetItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
+    gap: spacing.sm,
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.primarySoft,
   },
-  panelCopy: {
+  sheetItemCopy: {
     flex: 1,
     gap: 1,
+    minWidth: 0,
   },
-  panelEyebrow: {
+  sheetEyebrow: {
     ...text.caption,
     color: colors.primary,
   },
-  panelTitle: {
+  sheetItemTitle: {
     ...text.h3,
   },
   hintRow: {

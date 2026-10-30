@@ -1,8 +1,10 @@
 import {
+  SESSION_DURATION_PRESETS,
   clampSessionMinutes,
   computeSessionTiming,
   estimateClockOffset,
   formatDuration,
+  formatPlannedEnd,
   formatSessionStatus,
   formatSessionTimer,
   minutesToPlannedSeconds,
@@ -22,11 +24,12 @@ describe('clampSessionMinutes', () => {
     expect(clampSessionMinutes(undefined)).toBe(50);
   });
 
-  test('builds options including the clamped profile default', () => {
-    expect(sessionDurationOptions(50)).toContain(50);
-    expect(sessionDurationOptions(5)[0]).toBe(15);
-    const highOptions = sessionDurationOptions(120);
-    expect(highOptions[highOptions.length - 1]).toBe(90);
+  test('offers three presets plus the clamped default at most', () => {
+    expect(SESSION_DURATION_PRESETS).toEqual([25, 50, 90]);
+    expect(sessionDurationOptions(50)).toEqual([25, 50, 90]);
+    expect(sessionDurationOptions(40)).toEqual([25, 40, 50, 90]);
+    expect(sessionDurationOptions(5)).toEqual([15, 25, 50, 90]);
+    expect(sessionDurationOptions(120)).toEqual([25, 50, 90]);
   });
 
   test('converts minutes to planned seconds', () => {
@@ -109,6 +112,16 @@ describe('formatDuration', () => {
 
     expect(formatSessionTimer(timing)).toBe('+01:05');
     expect(formatSessionTimer(computeSessionTiming(anchor, START_MS + 30_000))).toBe('00:30');
+  });
+});
+
+describe('formatPlannedEnd', () => {
+  test('formats the local clock time after the chosen minutes', () => {
+    expect(formatPlannedEnd(new Date(2026, 9, 20, 14, 5), 50)).toBe('14:55');
+  });
+
+  test('wraps past midnight', () => {
+    expect(formatPlannedEnd(new Date(2026, 9, 20, 23, 30), 45)).toBe('00:15');
   });
 });
 

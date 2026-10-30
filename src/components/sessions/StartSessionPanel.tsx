@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -7,9 +8,16 @@ import { IconBadge } from '@/components/ui/IconBadge';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { useAuth } from '@/context/auth-context';
 import { useSession } from '@/context/session-context';
+import {
+  readLastDurationMinutes,
+  saveLastDurationMinutes,
+} from '@/services/duration-preference';
 import { isSessionError, type SessionError } from '@/services/session-error';
 import {
+  MAX_SESSION_MINUTES,
+  MIN_SESSION_MINUTES,
   clampSessionMinutes,
+  formatPlannedEnd,
   minutesToPlannedSeconds,
   sessionDurationOptions,
 } from '@/services/session-time';
@@ -29,14 +37,17 @@ export function StartSessionPanel({ workItemId, workItemTitle, onStarted }: Prop
     () => sessionDurationOptions(profile?.defaultSessionMinutes),
     [profile?.defaultSessionMinutes]
   );
-  // Follow the profile default until the user picks a duration. Deriving it
-  // also covers a profile that arrives after mount: `defaultMinutes` is then
-  // already clamped to 15–90, so the matching chip is highlighted and that
-  // value is sent instead of the pre-profile guess.
+  // Follow the last successfully started duration, then the profile default,
+  // until the user picks a duration. Deriving the fallbacks also covers values
+  // that arrive after mount without blocking the first render.
+  const [lastMinutes, setLastMinutes] = useState<number | null>(null);
   const [pickedMinutes, setPickedMinutes] = useState<number | null>(null);
-  const minutes = pickedMinutes ?? defaultMinutes;
+  const [customOpen, setCustomOpen] = useState(false);
+  const minutes = pickedMinutes ?? lastMinutes ?? defaultMinutes;
+  const stepperVisible = customOpen || !options.includes(minutes);
   const [error, setError] = useState<SessionError | null>(null);
   const [resuming, setResuming] = useState(false);
+  const pickedRef = useRef(false);
   const submitRef = useRef(false);
   const mountedRef = useRef(true);
 
@@ -47,7 +58,31 @@ export function StartSessionPanel({ workItemId, workItemTitle, onStarted }: Prop
     };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    void readLastDurationMinutes().then((stored) => {
+      if (active && stored !== null && !pickedRef.current) {
+        setLastMinutes(stored);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const busy = isStarting || resuming;
+
+  function chooseMinutes(value: number) {
+    pickedRef.current = true;
+    setPickedMinutes(value);
+    setCustomOpen(false);
+  }
+
+  function stepMinutes(delta: number) {
+    pickedRef.current = true;
+    setCustomOpen(true);
+    setPickedMinutes((current) => clampSessionMinutes((current ?? minutes) + delta));
+  }
 
   async function submit() {
     if (submitRef.current || busy) {
@@ -61,6 +96,7 @@ export function StartSessionPanel({ workItemId, workItemTitle, onStarted }: Prop
         workItemTitle,
         plannedSeconds: minutesToPlannedSeconds(minutes),
       });
+      void saveLastDurationMinutes(minutes);
       if (mountedRef.current) {
         onStarted?.();
       }
@@ -107,6 +143,9 @@ export function StartSessionPanel({ workItemId, workItemTitle, onStarted }: Prop
     }
   }
 
+  const decreaseDisabled = busy || minutes <= MIN_SESSION_MINUTES;
+  const increaseDisabled = busy || minutes >= MAX_SESSION_MINUTES;
+
   return (
     <View style={styles.container}>
       <View style={styles.headingRow}>
@@ -117,18 +156,63 @@ export function StartSessionPanel({ workItemId, workItemTitle, onStarted }: Prop
         <Text style={styles.minutes}>{minutes} phút</Text>
       </View>
 
+      <View style={styles.planned}>
+        <Text style={styles.plannedEnd} testID="session-planned-end">
+          Dự kiến kết thúc {formatPlannedEnd(new Date(), minutes)}
+        </Text>
+        <Text style={styles.plannedHint}>Giờ máy, chỉ để ước tính; máy chủ vẫn là nguồn chuẩn.</Text>
+      </View>
+
       <View style={styles.chipRow}>
         {options.map((option) => (
           <Chip
             key={option}
             disabled={busy}
             label={`${option} phút`}
-            onPress={() => setPickedMinutes(option)}
+            onPress={() => chooseMinutes(option)}
             selected={minutes === option}
             testID={`session-duration-${option}`}
           />
         ))}
+        <Chip
+          disabled={busy}
+          label="Khác"
+          onPress={() => setCustomOpen(true)}
+          selected={stepperVisible}
+          testID="session-duration-custom"
+        />
       </View>
+
+      {stepperVisible ? (
+        <View style={styles.stepper} testID="session-duration-stepper">
+          <PressableScale
+            accessibilityLabel="Giảm 5 phút"
+            accessibilityState={{ disabled: decreaseDisabled }}
+            disabled={decreaseDisabled}
+            onPress={() => stepMinutes(-5)}
+            scaleTo={0.94}
+            style={[styles.stepButton, decreaseDisabled ? styles.stepDisabled : null]}
+            testID="session-duration-decrease"
+          >
+            <Ionicons color={colors.primary} name="remove" size={18} />
+          </PressableScale>
+          <View style={styles.stepValue}>
+            <Text style={styles.stepMinutes}>{minutes} phút</Text>
+            <Text style={styles.stepCaption}>Bước 5 phút</Text>
+          </View>
+          <PressableScale
+            accessibilityLabel="Tăng 5 phút"
+            accessibilityState={{ disabled: increaseDisabled }}
+            disabled={increaseDisabled}
+            onPress={() => stepMinutes(5)}
+            scaleTo={0.94}
+            style={[styles.stepButton, increaseDisabled ? styles.stepDisabled : null]}
+            testID="session-duration-increase"
+          >
+            <Ionicons color={colors.primary} name="add" size={18} />
+          </PressableScale>
+        </View>
+      ) : null}
 
       <Button
         icon="play"
@@ -188,10 +272,66 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     fontVariant: ['tabular-nums'],
   },
+  planned: {
+    gap: 2,
+    marginTop: -spacing.xs,
+  },
+  plannedEnd: {
+    color: colors.primaryDeep,
+    fontFamily: fonts.semibold,
+    fontSize: 13,
+    lineHeight: 18,
+    fontVariant: ['tabular-nums'],
+  },
+  plannedHint: {
+    color: colors.muted,
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    lineHeight: 17,
+  },
   chipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.xs,
+  },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    padding: spacing.xxs,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceMuted,
+  },
+  stepButton: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepDisabled: {
+    opacity: 0.45,
+  },
+  stepValue: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 1,
+  },
+  stepMinutes: {
+    color: colors.text,
+    fontFamily: fonts.bold,
+    fontSize: 16,
+    lineHeight: 22,
+    fontVariant: ['tabular-nums'],
+  },
+  stepCaption: {
+    color: colors.muted,
+    fontFamily: fonts.regular,
+    fontSize: 11,
+    lineHeight: 15,
   },
   errorBlock: {
     gap: spacing.xs,

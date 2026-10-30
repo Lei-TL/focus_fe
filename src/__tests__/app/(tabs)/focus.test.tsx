@@ -26,6 +26,14 @@ jest.mock('@/context/auth-context', () => ({
   useAuth: () => ({ profile: { defaultSessionMinutes: 50 } }),
 }));
 
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  __esModule: true,
+  default: {
+    getItem: jest.fn(async () => null),
+    setItem: jest.fn(async () => undefined),
+  },
+}));
+
 jest.mock('@/hooks/use-work-items', () => ({
   useWorkItems: jest.fn(),
 }));
@@ -283,6 +291,7 @@ describe('FocusScreen', () => {
     fireEvent.press(screen.getByTestId('session-start'));
     expect(await screen.findByTestId('session-start-error')).toBeTruthy();
 
+    fireEvent.press(screen.getByTestId('focus-session-close'));
     fireEvent.press(screen.getByTestId('focus-item-w2'));
 
     expect(screen.queryByTestId('session-start-error')).toBeNull();
@@ -536,7 +545,7 @@ describe('FocusScreen', () => {
     });
   });
 
-  test('keeps the duration panel directly under the selected work item', () => {
+  test('opens the duration setup in a bottom sheet only after a selection', () => {
     mockWorkItems({
       items: [item(), item({ id: 'w2', title: 'Viết báo cáo' })],
       totalCount: 2,
@@ -544,16 +553,38 @@ describe('FocusScreen', () => {
 
     render(<FocusScreen />);
     expect(screen.queryByTestId('focus-session-panel')).toBeNull();
+    expect(screen.queryByTestId('session-start')).toBeNull();
 
     fireEvent.press(screen.getByTestId('focus-item-w2'));
 
     const panel = screen.getByTestId('focus-session-panel');
     expect(within(panel).getByText('Viết báo cáo')).toBeTruthy();
     expect(within(panel).getByTestId('session-start')).toBeTruthy();
+    expect(screen.getByTestId('focus-item-w2').props.accessibilityState?.selected).toBe(true);
 
+    fireEvent.press(screen.getByTestId('focus-session-close'));
+
+    expect(screen.queryByTestId('focus-session-panel')).toBeNull();
+    expect(screen.getByTestId('focus-item-w2').props.accessibilityState?.selected).toBe(false);
+
+    // The sheet is reusable: selecting another item opens it with that item.
+    fireEvent.press(screen.getByTestId('focus-item-w1'));
+    expect(
+      within(screen.getByTestId('focus-session-panel')).getByText('Học React Native')
+    ).toBeTruthy();
+  });
+
+  test('dismisses the duration setup sheet from the backdrop', () => {
+    render(<FocusScreen />);
     fireEvent.press(screen.getByTestId('focus-item-w1'));
 
-    expect(within(screen.getByTestId('focus-session-panel')).getByText('Học React Native')).toBeTruthy();
+    expect(screen.getByTestId('focus-session-panel')).toBeTruthy();
+    fireEvent.press(
+      screen.getByTestId('focus-session-panel-backdrop', { includeHiddenElements: true })
+    );
+
+    expect(screen.queryByTestId('focus-session-panel')).toBeNull();
+    expect(screen.getByTestId('focus-item-w1').props.accessibilityState?.selected).toBe(false);
   });
 
   test('asks for confirmation before completing or cancelling a session', async () => {

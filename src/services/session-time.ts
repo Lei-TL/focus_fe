@@ -3,7 +3,7 @@ import type { SessionStatus } from '@/core/api/types';
 export const MIN_SESSION_MINUTES = 15;
 export const MAX_SESSION_MINUTES = 90;
 export const DEFAULT_PROFILE_SESSION_MINUTES = 50;
-export const SESSION_DURATION_PRESETS = [15, 25, 30, 45, 60, 90] as const;
+export const SESSION_DURATION_PRESETS = [25, 50, 90] as const;
 
 export type SessionAnchor = {
   serverStartTime: string;
@@ -28,9 +28,9 @@ export function clampSessionMinutes(value: number | null | undefined): number {
 
 export function sessionDurationOptions(defaultMinutes: number | null | undefined): number[] {
   const defaultOption = clampSessionMinutes(defaultMinutes);
-  return Array.from(new Set<number>([...SESSION_DURATION_PRESETS, defaultOption])).sort(
-    (left, right) => left - right
-  );
+  return Array.from(new Set<number>([...SESSION_DURATION_PRESETS, defaultOption]))
+    .sort((left, right) => left - right)
+    .slice(0, 4);
 }
 
 export function minutesToPlannedSeconds(minutes: number): number {
@@ -82,6 +82,16 @@ export function formatSessionTimer(timing: SessionTiming): string {
   return timing.isOvertime
     ? `+${formatDuration(timing.overtimeSeconds)}`
     : formatDuration(timing.remainingSeconds);
+}
+
+/**
+ * Local-clock estimate for the end of a session that starts now. The server
+ * remains the authority for session timing; this is only shown to the user.
+ */
+export function formatPlannedEnd(start: Date, minutes: number): string {
+  const safeMinutes = Number.isFinite(minutes) ? Math.max(0, minutes) : 0;
+  const end = new Date(start.getTime() + safeMinutes * 60_000);
+  return `${String(end.getHours()).padStart(2, '0')}:${String(end.getMinutes()).padStart(2, '0')}`;
 }
 
 export function formatSessionStatus(status: SessionStatus): string {

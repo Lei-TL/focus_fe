@@ -8,3 +8,9 @@ jest.mock('@expo/vector-icons/Ionicons', () => {
     default: () => React.createElement(React.Fragment),
   };
 });
+
+// AsyncStorage ships a native module that Jest cannot load; its documented
+// in-memory mock keeps storage-backed preferences testable.
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock')
+);
