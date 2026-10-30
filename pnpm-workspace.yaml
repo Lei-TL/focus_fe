@@ -1,6 +1,5 @@
 allowBuilds:
   '@parcel/watcher': false
-  '@shopify/react-native-skia': true
   unrs-resolver: true
 minimumReleaseAgeExclude:
   - '@expo/cli@58.1.15'

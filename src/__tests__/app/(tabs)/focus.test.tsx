@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 
 import FocusScreen from '@/app/(tabs)/focus';
 import type { WorkItemDetail } from '@/core/api/types';
@@ -127,7 +127,6 @@ describe('FocusScreen', () => {
 
     expect(screen.getAllByText('Học React Native').length).toBeGreaterThan(0);
     expect(screen.getByTestId('session-start')).toBeTruthy();
-    expect(screen.getByTestId('focus-app-state')).toBeTruthy();
   });
 
   test('shows an empty state when no work item is open', () => {
@@ -165,7 +164,7 @@ describe('FocusScreen', () => {
     nowSpy.mockRestore();
   });
 
-  test('shows the persisted gross duration and the raw-time disclaimer', () => {
+  test('shows the persisted gross duration', () => {
     sessionValue({
       state: {
         kind: 'result',
@@ -185,8 +184,6 @@ describe('FocusScreen', () => {
 
     expect(screen.getByTestId('session-result-status')).toHaveTextContent('Đã hủy');
     expect(screen.getByTestId('session-result-gross')).toHaveTextContent('03:05');
-    expect(screen.getByText(/thời gian thô/)).toBeTruthy();
-    expect(screen.getAllByText(/điểm chất lượng/).length).toBeGreaterThan(0);
   });
 
   test('opens the running session after a 409 start conflict', async () => {
@@ -342,42 +339,6 @@ describe('FocusScreen', () => {
     nowSpy.mockRestore();
   });
 
-  test('shows the heartbeat and queue evidence coming from the session stream', () => {
-    sessionValue({
-      state: {
-        kind: 'result',
-        result: {
-          sessionId: 's1',
-          workItemId: 'w1',
-          workItemTitle: 'Học React Native',
-          status: 'Completed',
-          grossSeconds: 185,
-          serverStartTime: '2026-10-20T01:00:00.000Z',
-          serverEndTime: '2026-10-20T01:03:05.000Z',
-        },
-      },
-      events: eventsValue({
-        sent: 4,
-        pending: 1,
-        failed: 2,
-        duplicate: 3,
-        lastError: 'Máy chủ đang gặp sự cố.',
-        stoppedReason: 'disposed',
-        appState: 'background',
-      }),
-    });
-
-    render(<FocusScreen />);
-
-    expect(screen.getByTestId('focus-app-state')).toHaveTextContent(/background/);
-    expect(screen.getByTestId('session-event-stats')).toHaveTextContent(/đã gửi 4/);
-    expect(screen.getByTestId('session-event-stats')).toHaveTextContent(/đang chờ 1/);
-    expect(screen.getByTestId('session-event-stats')).toHaveTextContent(/lỗi 2/);
-    expect(screen.getByTestId('session-event-stats')).toHaveTextContent(/trùng 3/);
-    expect(screen.getByTestId('session-event-error')).toHaveTextContent(/sự cố/);
-    expect(screen.getByTestId('session-event-stopped')).toHaveTextContent(/đã kết thúc/);
-  });
-
   test('clears the clock interval on unmount', () => {
     jest.useFakeTimers();
     sessionValue({ state: { kind: 'active', session: activeSession } });
@@ -416,11 +377,14 @@ describe('FocusScreen', () => {
 
     expect(screen.getByTestId('session-overtime')).toHaveTextContent(/quá thời gian dự kiến/);
     expect(screen.getByTestId('session-overtime')).toHaveTextContent(/05:00/);
-    // The app does not promise the session runs forever: the backend worker can
-    // still close an abandoned session.
+    // The app does not promise the session runs forever: the backend worker
+    // closes an abandoned session after the two-hour grace period (Cancelled).
     expect(screen.getByTestId('session-overtime')).toHaveTextContent(
-      /Ứng dụng không tự kết\s*thúc phiên; bạn có thể kết thúc khi sẵn sàng\./
+      /Máy chủ sẽ tự kết\s*thúc phiên sau tối đa 2 giờ ân hạn/
     );
+    expect(screen.getByTestId('session-overtime')).toHaveTextContent(/đã hủy/);
+    expect(screen.getByTestId('session-overtime')).toHaveTextContent(/kết thúc chủ động/);
+    expect(screen.queryByText(/Ứng dụng không tự kết thúc/)).toBeNull();
     expect(screen.getByTestId('session-complete')).toBeTruthy();
     expect(mockSession.end).not.toHaveBeenCalled();
     nowSpy.mockRestore();
@@ -570,5 +534,71 @@ describe('FocusScreen', () => {
       pathname: '/session/[id]',
       params: { id: 's1' },
     });
+  });
+
+  test('keeps the duration panel directly under the selected work item', () => {
+    mockWorkItems({
+      items: [item(), item({ id: 'w2', title: 'Viết báo cáo' })],
+      totalCount: 2,
+    });
+
+    render(<FocusScreen />);
+    expect(screen.queryByTestId('focus-session-panel')).toBeNull();
+
+    fireEvent.press(screen.getByTestId('focus-item-w2'));
+
+    const panel = screen.getByTestId('focus-session-panel');
+    expect(within(panel).getByText('Viết báo cáo')).toBeTruthy();
+    expect(within(panel).getByTestId('session-start')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('focus-item-w1'));
+
+    expect(within(screen.getByTestId('focus-session-panel')).getByText('Học React Native')).toBeTruthy();
+  });
+
+  test('asks for confirmation before completing or cancelling a session', async () => {
+    const end = jest.fn().mockResolvedValue(undefined);
+    sessionValue({ state: { kind: 'active', session: activeSession }, end });
+
+    render(<FocusScreen />);
+
+    fireEvent.press(screen.getByTestId('session-complete'));
+    expect(screen.getByTestId('session-end-dialog')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('session-end-cancel'));
+    expect(end).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('session-end-dialog')).toBeNull();
+
+    fireEvent.press(screen.getByTestId('session-cancel'));
+    fireEvent.press(screen.getByTestId('session-end-confirm'));
+    await waitFor(() => expect(end).toHaveBeenCalledWith('Cancelled'));
+  });
+
+  test('shows the end failure inside the still-open dialog', async () => {
+    const end = jest
+      .fn()
+      .mockRejectedValue(
+        new SessionClientError({ code: 'unknown', message: 'Mất kết nối tới máy chủ.' })
+      );
+    sessionValue({ state: { kind: 'active', session: activeSession }, end });
+
+    render(<FocusScreen />);
+    fireEvent.press(screen.getByTestId('session-complete'));
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('session-end-confirm'));
+      // Let the rejected end promise and its catch settle inside act so the
+      // dialog error is committed before waitFor looks for it.
+      await Promise.resolve();
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('session-end-error')).toHaveTextContent('Mất kết nối tới máy chủ.')
+    );
+    expect(screen.getByTestId('session-end-dialog')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('session-end-cancel'));
+    expect(screen.queryByTestId('session-end-dialog')).toBeNull();
+    expect(screen.getByTestId('session-end-inline-error')).toHaveTextContent(
+      'Mất kết nối tới máy chủ.'
+    );
   });
 });

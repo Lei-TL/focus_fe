@@ -1,18 +1,21 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Chip } from '@/components/work-items/Chip';
+import { ScreenBackground } from '@/components/layout/Screen';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Chip } from '@/components/ui/Chip';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { TextField } from '@/components/ui/TextField';
 import { FormField } from '@/components/work-items/FormField';
 import type { CreateWorkItemRequest } from '@/core/api/types';
 import {
@@ -25,7 +28,7 @@ import {
   workItemComplexityOptions,
   workItemTypeOptions,
 } from '@/services/work-item-options';
-import { colors, radius, spacing } from '@/theme/tokens';
+import { colors, fonts, layout, radius, spacing, text } from '@/theme/tokens';
 
 const EMPTY_FIELD_KEYS = new Set<keyof WorkItemFormErrors>();
 
@@ -111,131 +114,143 @@ export function WorkItemForm({
     }
   }
 
+  const isCreate = mode === 'create';
+
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={styles.screen}
     >
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
+        <ScreenBackground />
         <ScrollView
-          contentContainerStyle={styles.content}
+          contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
         >
-          <FormField label="Tiêu đề" error={errorFor('title')}>
-            <TextInput
-              style={styles.input}
-              value={values.title}
-              onChangeText={(text) => setField('title', text)}
-              maxLength={200}
-              placeholder="Việc cần làm"
-              placeholderTextColor={colors.muted}
-              editable={!submitting}
-              testID={`${testIDPrefix}-title`}
-            />
-          </FormField>
-
-          <FormField label="Mô tả" error={errorFor('description')}>
-            <TextInput
-              style={[styles.input, styles.multiline]}
-              value={values.description}
-              onChangeText={(text) => setField('description', text)}
-              maxLength={5000}
-              placeholder="Mô tả thêm (không bắt buộc)"
-              placeholderTextColor={colors.muted}
-              multiline
-              textAlignVertical="top"
-              editable={!submitting}
-              testID={`${testIDPrefix}-description`}
-            />
-          </FormField>
-
-          <FormField label="Loại công việc" error={errorFor('type')}>
-            <View style={styles.chipRow}>
-              {workItemTypeOptions.map((option) => (
-                <Chip
-                  key={option.value}
-                  label={option.label}
-                  selected={values.type === option.value}
-                  disabled={submitting}
-                  onPress={() => setField('type', option.value)}
-                  testID={`${testIDPrefix}-type-${option.value}`}
-                />
-              ))}
+          <View style={styles.content}>
+            <View style={styles.header}>
+              <PressableScale
+                accessibilityLabel="Hủy và quay lại"
+                disabled={submitting}
+                onPress={onCancel}
+                scaleTo={0.94}
+                style={styles.backButton}
+                testID={`${testIDPrefix}-cancel`}
+              >
+                <Ionicons color={colors.primaryDeep} name="chevron-back" size={22} />
+              </PressableScale>
+              <View style={styles.headerCopy}>
+                <Text style={styles.eyebrow}>
+                  {isCreate ? 'Mầm việc mới' : 'Chỉnh sửa'}
+                </Text>
+                <Text style={styles.title}>
+                  {isCreate ? 'Tạo công việc' : 'Sửa công việc'}
+                </Text>
+              </View>
             </View>
-          </FormField>
 
-          <FormField label="Độ phức tạp" error={errorFor('complexity')}>
-            <View style={styles.chipRow}>
-              {workItemComplexityOptions.map((option) => (
-                <Chip
-                  key={option.value}
-                  label={option.label}
-                  selected={values.complexity === option.value}
-                  disabled={submitting}
-                  onPress={() => setField('complexity', option.value)}
-                  testID={`${testIDPrefix}-complexity-${option.value}`}
-                />
-              ))}
-            </View>
-          </FormField>
+            <Card padding="xl" style={styles.card}>
+              <TextField
+                editable={!submitting}
+                error={errorFor('title')}
+                label="Tiêu đề"
+                maxLength={200}
+                onChangeText={(value) => setField('title', value)}
+                placeholder="Việc cần làm"
+                testID={`${testIDPrefix}-title`}
+                value={values.title}
+              />
 
-          <FormField label="Hạn chót" error={errorFor('deadline')}>
-            <TextInput
-              style={styles.input}
-              value={values.deadline}
-              onChangeText={(text) => setField('deadline', text)}
-              placeholder="2026-10-31T18:00 (không bắt buộc)"
-              placeholderTextColor={colors.muted}
-              autoCapitalize="none"
-              autoCorrect={false}
-              editable={!submitting}
-              testID={`${testIDPrefix}-deadline`}
-            />
-            <Text style={styles.hint}>
-              ISO 8601 kèm múi giờ, hoặc giờ địa phương dạng 2026-10-31T18:00.
+              <TextField
+                editable={!submitting}
+                error={errorFor('description')}
+                label="Mô tả"
+                maxLength={5000}
+                multiline
+                onChangeText={(value) => setField('description', value)}
+                placeholder="Mô tả thêm (không bắt buộc)"
+                testID={`${testIDPrefix}-description`}
+                value={values.description}
+              />
+
+              <FormField error={errorFor('type')} label="Loại công việc">
+                <View style={styles.chipRow}>
+                  {workItemTypeOptions.map((option) => (
+                    <Chip
+                      key={option.value}
+                      disabled={submitting}
+                      label={option.label}
+                      onPress={() => setField('type', option.value)}
+                      selected={values.type === option.value}
+                      testID={`${testIDPrefix}-type-${option.value}`}
+                    />
+                  ))}
+                </View>
+              </FormField>
+
+              <FormField error={errorFor('complexity')} label="Độ phức tạp">
+                <View style={styles.chipRow}>
+                  {workItemComplexityOptions.map((option) => (
+                    <Chip
+                      key={option.value}
+                      disabled={submitting}
+                      label={option.label}
+                      onPress={() => setField('complexity', option.value)}
+                      selected={values.complexity === option.value}
+                      testID={`${testIDPrefix}-complexity-${option.value}`}
+                    />
+                  ))}
+                </View>
+              </FormField>
+
+              <TextField
+                autoCapitalize="none"
+                autoCorrect={false}
+                editable={!submitting}
+                error={errorFor('deadline')}
+                hint="ISO 8601 kèm múi giờ, hoặc giờ địa phương dạng 2026-10-31T18:00."
+                label="Hạn chót"
+                onChangeText={(value) => setField('deadline', value)}
+                placeholder="2026-10-31T18:00"
+                testID={`${testIDPrefix}-deadline`}
+                value={values.deadline}
+              />
+
+              <TextField
+                editable={!submitting}
+                error={errorFor('userEstimateMinutes')}
+                keyboardType="number-pad"
+                label="Ước lượng (phút)"
+                onChangeText={(value) => setField('userEstimateMinutes', value)}
+                placeholder="Ví dụ: 90"
+                testID={`${testIDPrefix}-estimate`}
+                value={values.userEstimateMinutes}
+              />
+
+              {serverError ? (
+                <View style={styles.errorBox}>
+                  <Ionicons color={colors.danger} name="alert-circle-outline" size={18} />
+                  <Text style={styles.error} testID={`${testIDPrefix}-error`}>
+                    {serverError}
+                  </Text>
+                </View>
+              ) : null}
+
+              <Button
+                icon={isCreate ? 'leaf-outline' : 'checkmark'}
+                label={submitLabel}
+                loading={submitting}
+                loadingTestID={`${testIDPrefix}-submitting`}
+                onPress={handleSubmit}
+                testID={`${testIDPrefix}-submit`}
+              />
+            </Card>
+
+            <Text style={styles.footerHint}>
+              Bạn có thể quay lại chỉnh sửa bất cứ lúc nào trước khi bắt đầu.
             </Text>
-          </FormField>
-
-          <FormField label="Ước lượng (phút)" error={errorFor('userEstimateMinutes')}>
-            <TextInput
-              style={styles.input}
-              value={values.userEstimateMinutes}
-              onChangeText={(text) => setField('userEstimateMinutes', text)}
-              placeholder="Ví dụ 90 (không bắt buộc)"
-              placeholderTextColor={colors.muted}
-              keyboardType="number-pad"
-              editable={!submitting}
-              testID={`${testIDPrefix}-estimate`}
-            />
-          </FormField>
-
-          {serverError ? (
-            <Text style={styles.error} testID={`${testIDPrefix}-error`}>
-              {serverError}
-            </Text>
-          ) : null}
-
-          <Pressable
-            style={[styles.button, submitting && styles.buttonDisabled]}
-            onPress={handleSubmit}
-            disabled={submitting}
-            testID={`${testIDPrefix}-submit`}
-          >
-            {submitting ? (
-              <ActivityIndicator color="#FFFFFF" testID={`${testIDPrefix}-submitting`} />
-            ) : (
-              <Text style={styles.buttonText}>{submitLabel}</Text>
-            )}
-          </Pressable>
-
-          <Pressable
-            style={styles.secondaryButton}
-            onPress={onCancel}
-            disabled={submitting}
-            testID={`${testIDPrefix}-cancel`}
-          >
-            <Text style={styles.secondaryButtonText}>Hủy</Text>
-          </Pressable>
+          </View>
         </ScrollView>
       </SafeAreaView>
     </KeyboardAvoidingView>
@@ -243,24 +258,79 @@ export function WorkItemForm({
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  safeArea: { flex: 1 },
-  content: { padding: spacing.lg, gap: spacing.md },
-  input: {
-    padding: spacing.md,
+  screen: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  safeArea: {
+    flex: 1,
+  },
+  scroll: {
+    flexGrow: 1,
+    paddingHorizontal: layout.screenPadding,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xxl,
+  },
+  content: {
+    width: '100%',
+    maxWidth: layout.maxContentWidth,
+    alignSelf: 'center',
+    gap: spacing.md,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  backButton: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.sm,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.md,
     backgroundColor: colors.surface,
-    color: colors.text,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  multiline: { minHeight: 110 },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  hint: { color: colors.muted, fontSize: 13 },
-  error: { color: colors.danger, fontWeight: '600' },
-  button: { padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.primary },
-  buttonDisabled: { opacity: 0.6 },
-  buttonText: { color: '#FFFFFF', textAlign: 'center', fontWeight: '800', fontSize: 16 },
-  secondaryButton: { padding: spacing.sm },
-  secondaryButtonText: { color: colors.primary, textAlign: 'center', fontWeight: '700' },
+  headerCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  eyebrow: {
+    ...text.caption,
+    color: colors.primary,
+  },
+  title: {
+    ...text.h1,
+    fontSize: 26,
+    lineHeight: 32,
+  },
+  card: {
+    gap: spacing.md,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  errorBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.xs,
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.dangerSoft,
+  },
+  error: {
+    flex: 1,
+    color: colors.danger,
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  footerHint: {
+    ...text.small,
+    textAlign: 'center',
+    paddingHorizontal: spacing.lg,
+  },
 });

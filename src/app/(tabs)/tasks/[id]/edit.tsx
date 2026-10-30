@@ -1,13 +1,11 @@
 import { useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import {
-  ActivityIndicator,
-  Pressable,
-  SafeAreaView,
-  StyleSheet,
-  Text,
-} from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
+import { Screen } from '@/components/layout/Screen';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { IconBadge } from '@/components/ui/IconBadge';
 import { WorkItemForm } from '@/components/work-items/WorkItemForm';
 import type { CreateWorkItemRequest } from '@/core/api/types';
 import { useWorkItemDetail } from '@/hooks/use-work-item-detail';
@@ -17,7 +15,7 @@ import {
 } from '@/services/work-item-form';
 import { toWorkItemError } from '@/services/work-item-error';
 import { updateWorkItem } from '@/services/work-items-service';
-import { colors, radius, spacing } from '@/theme/tokens';
+import { colors, spacing, text } from '@/theme/tokens';
 
 export default function EditWorkItemScreen() {
   const router = useRouter();
@@ -49,26 +47,45 @@ export default function EditWorkItemScreen() {
 
   if (loading && !detail) {
     return (
-      <SafeAreaView style={styles.state}>
-        <ActivityIndicator color={colors.primary} testID="work-item-edit-loading" />
-        <Text style={styles.stateText}>Đang tải công việc…</Text>
-      </SafeAreaView>
+      <Screen
+        onBack={() => router.back()}
+        backTestID="work-item-edit-back"
+        eyebrow="Công việc"
+        title="Chỉnh sửa công việc"
+      >
+        <Card>
+          <View style={styles.stateBlock}>
+            <ActivityIndicator color={colors.primary} testID="work-item-edit-loading" />
+            <Text style={styles.stateText}>Đang tải công việc…</Text>
+          </View>
+        </Card>
+      </Screen>
     );
   }
 
   if (!detail) {
     return (
-      <SafeAreaView style={styles.state}>
-        <Text style={styles.error} testID="work-item-edit-error">
-          {error?.message ?? 'Không tìm thấy công việc.'}
-        </Text>
-        <Pressable onPress={refresh} style={styles.retry} testID="work-item-edit-retry">
-          <Text style={styles.retryText}>Thử lại</Text>
-        </Pressable>
-        <Pressable onPress={() => router.back()} testID="work-item-edit-back">
-          <Text style={styles.backText}>Quay lại</Text>
-        </Pressable>
-      </SafeAreaView>
+      <Screen
+        onBack={() => router.back()}
+        backTestID="work-item-edit-back"
+        eyebrow="Công việc"
+        title="Chỉnh sửa công việc"
+      >
+        <Card>
+          <View style={styles.stateBlock}>
+            <IconBadge name="alert-circle-outline" size={48} tone="accentSoft" />
+            <Text style={styles.error} testID="work-item-edit-error">
+              {error?.message ?? 'Không tìm thấy công việc.'}
+            </Text>
+            <Button
+              icon="refresh"
+              label="Thử lại"
+              onPress={refresh}
+              testID="work-item-edit-retry"
+            />
+          </View>
+        </Card>
+      </Screen>
     );
   }
 
@@ -89,22 +106,17 @@ export default function EditWorkItemScreen() {
 }
 
 const styles = StyleSheet.create({
-  state: {
-    flex: 1,
+  stateBlock: {
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    padding: spacing.lg,
-    backgroundColor: colors.background,
-  },
-  stateText: { color: colors.muted },
-  error: { color: colors.danger, fontWeight: '600', textAlign: 'center' },
-  retry: {
-    paddingHorizontal: spacing.md,
+    gap: spacing.md,
     paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-    backgroundColor: colors.primary,
   },
-  retryText: { color: '#FFFFFF', fontWeight: '800' },
-  backText: { color: colors.primary, fontWeight: '700' },
+  stateText: {
+    ...text.small,
+  },
+  error: {
+    ...text.bodyMedium,
+    color: colors.danger,
+    textAlign: 'center',
+  },
 });

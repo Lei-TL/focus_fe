@@ -1,5 +1,14 @@
+import {
+  BeVietnamPro_400Regular,
+  BeVietnamPro_500Medium,
+  BeVietnamPro_600SemiBold,
+  BeVietnamPro_700Bold,
+  BeVietnamPro_800ExtraBold,
+  useFonts,
+} from '@expo-google-fonts/be-vietnam-pro';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AuthProvider, useAuth } from '@/context/auth-context';
 import { SessionProvider } from '@/context/session-context';
@@ -27,12 +36,24 @@ function RootNavigator() {
 }
 
 export default function RootLayout() {
+  // Loading is intentionally not gated: if the font ever fails, the app keeps
+  // running with the system font instead of showing a dead splash screen.
+  useFonts({
+    BeVietnamPro_400Regular,
+    BeVietnamPro_500Medium,
+    BeVietnamPro_600SemiBold,
+    BeVietnamPro_700Bold,
+    BeVietnamPro_800ExtraBold,
+  });
+
   return (
-    <AuthProvider>
-      <SessionProvider>
-        <StatusBar style="dark" />
-        <RootNavigator />
-      </SessionProvider>
-    </AuthProvider>
+    <SafeAreaProvider>
+      <AuthProvider>
+        <SessionProvider>
+          <StatusBar style="dark" />
+          <RootNavigator />
+        </SessionProvider>
+      </AuthProvider>
+    </SafeAreaProvider>
   );
 }

@@ -120,4 +120,42 @@ describe('LoginScreen', () => {
     fireEvent.press(screen.getByText('Thử lại'));
     expect(retryBootstrap).toHaveBeenCalledTimes(1);
   });
+
+  test('toggles password visibility from the trailing action', () => {
+    mockAuth();
+
+    render(<LoginScreen />);
+
+    expect(screen.getByTestId('login-password').props.secureTextEntry).toBe(true);
+    fireEvent.press(screen.getByTestId('login-password-toggle'));
+    expect(screen.getByTestId('login-password').props.secureTextEntry).toBe(false);
+    expect(screen.getByLabelText('Ẩn mật khẩu')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('login-password-toggle'));
+    expect(screen.getByTestId('login-password').props.secureTextEntry).toBe(true);
+    expect(screen.getByLabelText('Hiện mật khẩu')).toBeTruthy();
+  });
+
+  test('submits when Enter is pressed in the email or password field', async () => {
+    const login = jest.fn().mockResolvedValue(undefined);
+    mockAuth({ login });
+
+    render(<LoginScreen />);
+    fillForm();
+    fireEvent(screen.getByTestId('login-email'), 'submitEditing');
+    await waitFor(() => expect(login).toHaveBeenCalledTimes(1));
+
+    fireEvent(screen.getByTestId('login-password'), 'submitEditing');
+    await waitFor(() => expect(login).toHaveBeenCalledTimes(2));
+  });
+
+  test('announces validation errors politely', () => {
+    mockAuth();
+
+    render(<LoginScreen />);
+    fireEvent.press(screen.getByTestId('login-submit'));
+
+    const alert = screen.getByTestId('login-error');
+    expect(alert.props.accessibilityLiveRegion).toBe('polite');
+    expect(alert.props.accessibilityRole).toBe('alert');
+  });
 });

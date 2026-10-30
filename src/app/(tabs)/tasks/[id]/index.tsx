@@ -1,20 +1,28 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
   ActivityIndicator,
-  Alert,
   Modal,
-  Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 
-import { Card } from '@/components/ui/Card';
+import { Screen } from '@/components/layout/Screen';
 import { StartSessionPanel } from '@/components/sessions/StartSessionPanel';
-import { Chip } from '@/components/work-items/Chip';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Chip } from '@/components/ui/Chip';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { IconBadge } from '@/components/ui/IconBadge';
+import type { IoniconName } from '@/components/ui/icons';
+import { Pill } from '@/components/ui/Pill';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { SectionHeader } from '@/components/ui/SectionHeader';
+import { workItemTypeIcon } from '@/components/work-items/work-item-visuals';
 import type { WorkItemDetail, WorkItemStatus } from '@/core/api/types';
 import { useSession } from '@/context/session-context';
 import { useDependencyItems } from '@/hooks/use-dependency-items';
@@ -33,7 +41,14 @@ import {
   loadAllWorkItems,
   removeWorkItemDependency,
 } from '@/services/work-items-service';
-import { colors, radius, spacing } from '@/theme/tokens';
+import {
+  colors,
+  fonts,
+  gradients,
+  radius,
+  spacing,
+  text,
+} from '@/theme/tokens';
 
 export default function WorkItemDetailScreen() {
   const router = useRouter();
@@ -47,6 +62,8 @@ export default function WorkItemDetailScreen() {
   const [statusSaving, setStatusSaving] = useState<WorkItemStatus | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [candidates, setCandidates] = useState<WorkItemDetail[] | null>(null);
@@ -177,13 +194,14 @@ export default function WorkItemDetailScreen() {
       return;
     }
     setDeleting(true);
-    setActionError(null);
+    setDeleteError(null);
     try {
       await deleteWorkItem(detail.id);
       setDeleting(false);
+      setDeleteDialogOpen(false);
       router.back();
-    } catch (deleteError) {
-      setActionError(toWorkItemError(deleteError, 'delete').message);
+    } catch (deleteFailure) {
+      setDeleteError(toWorkItemError(deleteFailure, 'delete').message);
       setDeleting(false);
     }
   }
@@ -192,38 +210,54 @@ export default function WorkItemDetailScreen() {
     if (!detail) {
       return;
     }
-    Alert.alert(
-      'Xóa công việc',
-      `Xóa "${detail.title}"? Hành động này không hoàn tác được.`,
-      [
-        { text: 'Hủy', style: 'cancel' },
-        { text: 'Xóa', style: 'destructive', onPress: () => void performDelete() },
-      ]
-    );
+    setDeleteError(null);
+    setDeleteDialogOpen(true);
   }
 
   if (loading && !detail) {
     return (
-      <SafeAreaView style={styles.state}>
-        <ActivityIndicator color={colors.primary} testID="work-item-detail-loading" />
-        <Text style={styles.stateText}>Đang tải công việc…</Text>
-      </SafeAreaView>
+      <Screen
+        eyebrow="Công việc"
+        onBack={() => router.back()}
+        backTestID="work-item-detail-back"
+        title="Chi tiết"
+      >
+        <Card padding="xl" style={styles.centeredCard}>
+          <ActivityIndicator color={colors.primary} testID="work-item-detail-loading" />
+          <Text style={styles.mutedText}>Đang tải công việc…</Text>
+        </Card>
+      </Screen>
     );
   }
 
   if (!detail) {
     return (
-      <SafeAreaView style={styles.state}>
-        <Text style={styles.error} testID="work-item-detail-error">
-          {error?.message ?? 'Không tìm thấy công việc.'}
-        </Text>
-        <Pressable onPress={refresh} style={styles.primaryButton} testID="work-item-detail-retry">
-          <Text style={styles.primaryButtonText}>Thử lại</Text>
-        </Pressable>
-        <Pressable onPress={() => router.back()} testID="work-item-detail-back">
-          <Text style={styles.linkText}>Quay lại</Text>
-        </Pressable>
-      </SafeAreaView>
+      <Screen
+        eyebrow="Công việc"
+        onBack={() => router.back()}
+        backTestID="work-item-detail-back"
+        title="Không tìm thấy"
+      >
+        <Card padding="xl" style={styles.centeredCard}>
+          <IconBadge iconSize={26} name="alert-circle-outline" size={56} tone="accentSoft" />
+          <Text style={styles.error} testID="work-item-detail-error">
+            {error?.message ?? 'Không tìm thấy công việc.'}
+          </Text>
+          <Button
+            icon="refresh-outline"
+            label="Thử lại"
+            onPress={() => void refresh()}
+            testID="work-item-detail-retry"
+          />
+          <PressableScale
+            onPress={() => router.back()}
+            scaleTo={0.97}
+            testID="work-item-detail-back-link"
+          >
+            <Text style={styles.linkText}>Quay lại</Text>
+          </PressableScale>
+        </Card>
+      </Screen>
     );
   }
 
@@ -234,62 +268,96 @@ export default function WorkItemDetailScreen() {
   const detailBannerError = refreshError ?? error?.message ?? null;
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.topRow}>
-          <Pressable onPress={() => router.back()} testID="work-item-detail-back">
-            <Text style={styles.linkText}>‹ Quay lại</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => router.push({ pathname: '/tasks/[id]/edit', params: { id: detail.id } })}
+    <>
+      <Screen
+        action={
+          <PressableScale
+            accessibilityLabel="Sửa công việc"
+            onPress={() =>
+              router.push({ pathname: '/tasks/[id]/edit', params: { id: detail.id } })
+            }
+            scaleTo={0.95}
+            style={styles.editButton}
             testID="work-item-detail-edit"
           >
-            <Text style={styles.linkText}>Sửa</Text>
-          </Pressable>
-        </View>
+            <Ionicons color={colors.primaryDeep} name="create-outline" size={16} />
+            <Text style={styles.editText}>Sửa</Text>
+          </PressableScale>
+        }
+        backTestID="work-item-detail-back"
+        eyebrow="Công việc"
+        onBack={() => router.back()}
+        title="Chi tiết"
+      >
+        <LinearGradient
+          colors={gradients.hero}
+          end={{ x: 1, y: 1 }}
+          start={{ x: 0, y: 0 }}
+          style={styles.hero}
+        >
+          <IconBadge
+            iconSize={24}
+            name={workItemTypeIcon(detail.type)}
+            size={54}
+            tone="light"
+          />
+          <View style={styles.heroCopy}>
+            <Text style={styles.heroTitle}>{detail.title}</Text>
+            <View style={styles.heroPills}>
+              <Pill
+                label={`${workItemTypeLabel(detail.type)} · ${detail.complexity}`}
+                tone="light"
+              />
+              <Pill label={workItemStatusLabel(detail.status)} tone="light" />
+            </View>
+          </View>
+        </LinearGradient>
 
-        <View style={styles.titleBlock}>
-          <Text style={styles.title}>{detail.title}</Text>
-          <Text style={styles.meta}>
-            {workItemTypeLabel(detail.type)} · {detail.complexity} ·{' '}
-            {workItemStatusLabel(detail.status)}
-          </Text>
-        </View>
-
-        <Card>
-          <Text style={styles.fieldLabel}>Hạn chót</Text>
-          <Text style={styles.fieldValue}>
-            {detail.deadline ? formatDeadline(detail.deadline) : 'Chưa đặt'}
-          </Text>
-          <Text style={styles.fieldLabel}>Ước lượng</Text>
-          <Text style={styles.fieldValue}>{formatEstimate(detail.userEstimateMinutes)}</Text>
-          <Text style={styles.fieldLabel}>Tạo lúc</Text>
-          <Text style={styles.fieldValue}>{formatDeadline(detail.createdAt)}</Text>
-          {detail.closedAt ? (
-            <>
-              <Text style={styles.fieldLabel}>Đóng lúc</Text>
-              <Text style={styles.fieldValue}>{formatDeadline(detail.closedAt)}</Text>
-            </>
-          ) : null}
+        <Card padding="lg" style={styles.section}>
+          <SectionHeader subtitle="Các mốc quan trọng của công việc." title="Thông tin" />
+          <View style={styles.infoGrid}>
+            <InfoTile
+              icon="calendar-outline"
+              label="Hạn chót"
+              value={detail.deadline ? formatDeadline(detail.deadline) : 'Chưa đặt'}
+            />
+            <InfoTile
+              icon="hourglass-outline"
+              label="Ước lượng"
+              value={formatEstimate(detail.userEstimateMinutes)}
+            />
+            <InfoTile
+              icon="time-outline"
+              label="Tạo lúc"
+              value={formatDeadline(detail.createdAt)}
+            />
+            {detail.closedAt ? (
+              <InfoTile
+                icon="checkmark-done-outline"
+                label="Đóng lúc"
+                value={formatDeadline(detail.closedAt)}
+              />
+            ) : null}
+          </View>
         </Card>
 
         {detail.description ? (
-          <Card>
-            <Text style={styles.sectionTitle}>Mô tả</Text>
+          <Card padding="lg" style={styles.section}>
+            <SectionHeader title="Mô tả" />
             <Text style={styles.body}>{detail.description}</Text>
           </Card>
         ) : null}
 
-        <Card>
-          <Text style={styles.sectionTitle}>Trạng thái</Text>
+        <Card padding="lg" style={styles.section}>
+          <SectionHeader subtitle="Chạm để cập nhật trạng thái." title="Trạng thái" />
           <View style={styles.chipRow}>
             {workItemStatusOptions.map((option) => (
               <Chip
+                disabled={statusSaving !== null || detail.status === option.value}
                 key={option.value}
                 label={option.label}
-                selected={detail.status === option.value}
-                disabled={statusSaving !== null || detail.status === option.value}
                 onPress={() => void changeStatus(option.value)}
+                selected={detail.status === option.value}
                 testID={`work-item-status-${option.value}`}
               />
             ))}
@@ -300,81 +368,100 @@ export default function WorkItemDetailScreen() {
         </Card>
 
         {detail.status === 'Open' ? (
-          <Card>
-            <Text style={styles.sectionTitle}>Bắt đầu phiên tập trung</Text>
+          <Card padding="lg" style={styles.section} tone="primarySoft">
+            <SectionHeader
+              subtitle="Chọn thời lượng rồi bắt đầu khi bạn đã sẵn sàng."
+              title="Bắt đầu phiên tập trung"
+            />
             <StartSessionPanel
+              onStarted={() => router.push('/focus')}
               workItemId={detail.id}
               workItemTitle={detail.title}
-              onStarted={() => router.push('/focus')}
             />
           </Card>
         ) : null}
 
         {latestSessionByWorkItem[detail.id] ? (
-          <Card>
-            <Text style={styles.sectionTitle}>Phiên gần nhất</Text>
-            <Text style={styles.mutedText}>
-              Ứng dụng chỉ nhớ phiên đã mở trong lần chạy này; chưa có danh sách lịch sử.
-            </Text>
-            <Pressable
+          <Card padding="lg" style={styles.section}>
+            <SectionHeader subtitle="Phiên gần nhất được mở trong lần dùng này." title="Phiên gần nhất" />
+            <PressableScale
+              accessibilityLabel="Xem phiên gần nhất"
               onPress={() =>
                 router.push({
                   pathname: '/session/[id]',
                   params: { id: latestSessionByWorkItem[detail.id] },
                 })
               }
+              scaleTo={0.98}
+              style={styles.sessionLink}
               testID="work-item-latest-session"
             >
-              <Text style={styles.linkText}>Xem phiên gần nhất</Text>
-            </Pressable>
+              <IconBadge iconSize={18} name="timer-outline" size={38} tone="primarySoft" />
+              <Text style={styles.sessionLinkText}>Xem phiên gần nhất</Text>
+              <Ionicons color={colors.primary} name="chevron-forward" size={16} />
+            </PressableScale>
           </Card>
         ) : null}
 
-        <Card>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Phụ thuộc</Text>
-            <Pressable onPress={openPicker} testID="work-item-add-dependency">
-              <Text style={styles.linkText}>+ Thêm</Text>
-            </Pressable>
-          </View>
+        <Card padding="lg" style={styles.section}>
+          <SectionHeader
+            actionLabel="+ Thêm"
+            actionTestID="work-item-add-dependency"
+            onAction={openPicker}
+            subtitle="Gợi ý những việc nên xong trước; hiện chưa chặn bắt đầu phiên."
+            title="Phụ thuộc"
+          />
           {dependencyIds.length === 0 ? (
             <Text style={styles.mutedText}>Chưa có phụ thuộc.</Text>
           ) : dependencyItems.loading ? (
             <ActivityIndicator color={colors.primary} testID="work-item-dependencies-loading" />
           ) : (
-            dependencyIds.map((dependencyId) => {
-              const item = dependencyItems.items[dependencyId];
-              return (
-                <View key={dependencyId} style={styles.dependencyRow}>
-                  <View style={styles.dependencyCopy}>
-                    <Text style={styles.dependencyTitle}>
-                      {item ? item.title : 'Không tải được công việc này.'}
-                    </Text>
-                    {item ? (
-                      <Text style={styles.meta}>
-                        {workItemTypeLabel(item.type)} · {workItemStatusLabel(item.status)}
+            <View style={styles.dependencyList}>
+              {dependencyIds.map((dependencyId) => {
+                const item = dependencyItems.items[dependencyId];
+                return (
+                  <View key={dependencyId} style={styles.dependencyRow}>
+                    <IconBadge
+                      iconSize={16}
+                      name="git-branch-outline"
+                      size={36}
+                      tone="muted"
+                    />
+                    <View style={styles.dependencyCopy}>
+                      <Text style={styles.dependencyTitle}>
+                        {item ? item.title : 'Không tải được công việc này.'}
                       </Text>
-                    ) : null}
+                      {item ? (
+                        <Text style={styles.dependencyMeta}>
+                          {workItemTypeLabel(item.type)} · {workItemStatusLabel(item.status)}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <PressableScale
+                      accessibilityState={{ disabled: removingId !== null }}
+                      disabled={removingId !== null}
+                      onPress={() => void removeDependency(dependencyId)}
+                      scaleTo={0.96}
+                      testID={`work-item-remove-dependency-${dependencyId}`}
+                    >
+                      <Text style={styles.dangerLink}>
+                        {removingId === dependencyId ? 'Đang xóa…' : 'Xóa'}
+                      </Text>
+                    </PressableScale>
                   </View>
-                  <Pressable
-                    onPress={() => void removeDependency(dependencyId)}
-                    disabled={removingId !== null}
-                    testID={`work-item-remove-dependency-${dependencyId}`}
-                  >
-                    <Text style={styles.dangerLink}>
-                      {removingId === dependencyId ? 'Đang xóa…' : 'Xóa'}
-                    </Text>
-                  </Pressable>
-                </View>
-              );
-            })
+                );
+              })}
+            </View>
           )}
         </Card>
 
         {actionError ? (
-          <Text style={styles.error} testID="work-item-action-error">
-            {actionError}
-          </Text>
+          <View style={styles.errorBanner}>
+            <Ionicons color={colors.danger} name="alert-circle-outline" size={18} />
+            <Text style={styles.error} testID="work-item-action-error">
+              {actionError}
+            </Text>
+          </View>
         ) : null}
 
         {detailBannerError ? (
@@ -382,55 +469,61 @@ export default function WorkItemDetailScreen() {
             <Text style={styles.error} testID="work-item-detail-refresh-error">
               {detailBannerError}
             </Text>
-            <Pressable
+            <PressableScale
               onPress={() =>
                 void refreshDetail('Không tải lại được công việc. Vui lòng thử lại.')
               }
+              scaleTo={0.96}
               testID="work-item-detail-refresh-retry"
             >
               <Text style={styles.linkText}>Thử lại</Text>
-            </Pressable>
+            </PressableScale>
           </View>
         ) : null}
 
-        <Card>
-          <Text style={styles.sectionTitle}>Xóa công việc</Text>
-          <Text style={styles.mutedText}>
-            Công việc đã có phiên làm việc sẽ không thể xóa.
-          </Text>
-          <Pressable
+        <Card padding="lg" style={styles.section}>
+          <SectionHeader
+            subtitle="Công việc đã có phiên làm việc sẽ không thể xóa."
+            title="Xóa công việc"
+          />
+          <Button
+            icon="trash-outline"
+            label="Xóa công việc"
+            loading={deleting}
+            loadingTestID="work-item-deleting"
             onPress={confirmDelete}
-            disabled={deleting}
-            style={[styles.dangerButton, deleting && styles.disabled]}
             testID="work-item-delete"
-          >
-            {deleting ? (
-              <ActivityIndicator color="#FFFFFF" testID="work-item-deleting" />
-            ) : (
-              <Text style={styles.dangerButtonText}>Xóa công việc</Text>
-            )}
-          </Pressable>
+            variant="dangerSolid"
+          />
         </Card>
-      </ScrollView>
+      </Screen>
 
       <Modal
-        visible={pickerOpen}
         animationType="slide"
-        transparent
         onRequestClose={() => setPickerOpen(false)}
+        transparent
+        visible={pickerOpen}
       >
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
-            <Text style={styles.sectionTitle}>Thêm phụ thuộc</Text>
+            <View style={styles.modalHandle} />
+            <SectionHeader
+              subtitle="Chọn một công việc để liên kết."
+              title="Thêm phụ thuộc"
+            />
 
             {candidatesLoading ? (
               <ActivityIndicator color={colors.primary} testID="dependency-candidates-loading" />
             ) : candidatesError ? (
               <View style={styles.modalState}>
                 <Text style={styles.error}>{candidatesError}</Text>
-                <Pressable onPress={() => void loadCandidates()} testID="dependency-candidates-retry">
+                <PressableScale
+                  onPress={() => void loadCandidates()}
+                  scaleTo={0.96}
+                  testID="dependency-candidates-retry"
+                >
                   <Text style={styles.linkText}>Thử lại</Text>
-                </Pressable>
+                </PressableScale>
               </View>
             ) : availableCandidates.length === 0 ? (
               <Text style={styles.mutedText} testID="dependency-candidates-empty">
@@ -439,21 +532,32 @@ export default function WorkItemDetailScreen() {
             ) : (
               <ScrollView style={styles.candidateList}>
                 {availableCandidates.map((item) => (
-                  <Pressable
+                  <PressableScale
+                    disabled={dependencySaving !== null}
                     key={item.id}
                     onPress={() => void addDependency(item.id)}
-                    disabled={dependencySaving !== null}
+                    scaleTo={0.98}
                     style={styles.candidate}
                     testID={`dependency-candidate-${item.id}`}
                   >
-                    <Text style={styles.candidateTitle}>{item.title}</Text>
-                    <Text style={styles.meta}>
-                      {workItemTypeLabel(item.type)} · {workItemStatusLabel(item.status)}
-                    </Text>
+                    <IconBadge
+                      iconSize={16}
+                      name={workItemTypeIcon(item.type)}
+                      size={36}
+                      tone="primarySoft"
+                    />
+                    <View style={styles.candidateCopy}>
+                      <Text style={styles.candidateTitle}>{item.title}</Text>
+                      <Text style={styles.dependencyMeta}>
+                        {workItemTypeLabel(item.type)} · {workItemStatusLabel(item.status)}
+                      </Text>
+                    </View>
                     {dependencySaving === item.id ? (
                       <ActivityIndicator color={colors.primary} />
-                    ) : null}
-                  </Pressable>
+                    ) : (
+                      <Ionicons color={colors.primary} name="add-circle-outline" size={20} />
+                    )}
+                  </PressableScale>
                 ))}
               </ScrollView>
             )}
@@ -464,95 +568,267 @@ export default function WorkItemDetailScreen() {
               </Text>
             ) : null}
 
-            <Pressable
+            <Button
+              label="Đóng"
               onPress={() => setPickerOpen(false)}
-              style={styles.secondaryButton}
               testID="dependency-close"
-            >
-              <Text style={styles.secondaryButtonText}>Đóng</Text>
-            </Pressable>
+              variant="secondary"
+            />
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+
+      <ConfirmDialog
+        cancelLabel="Hủy"
+        confirmLabel="Xóa"
+        destructive
+        error={deleteError}
+        loading={deleting}
+        message={`Xóa "${detail.title}"? Hành động này không hoàn tác được.`}
+        onCancel={() => {
+          if (!deleting) {
+            setDeleteDialogOpen(false);
+          }
+        }}
+        onConfirm={() => {
+          void performDelete();
+        }}
+        testIDPrefix="work-item-delete"
+        title="Xóa công việc"
+        visible={deleteDialogOpen}
+      />
+    </>
+  );
+}
+
+function InfoTile({
+  icon,
+  label,
+  value,
+}: {
+  icon: IoniconName;
+  label: string;
+  value: string;
+}) {
+  return (
+    <View style={styles.infoTile}>
+      <View style={styles.infoLabelRow}>
+        <Ionicons color={colors.primary} name={icon} size={14} />
+        <Text style={styles.infoLabel}>{label}</Text>
+      </View>
+      <Text numberOfLines={2} style={styles.infoValue}>
+        {value}
+      </Text>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl },
-  topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  titleBlock: { gap: spacing.xs },
-  title: { color: colors.text, fontSize: 28, fontWeight: '800' },
-  meta: { color: colors.muted },
-  fieldLabel: { color: colors.muted, fontSize: 13, fontWeight: '700' },
-  fieldValue: { color: colors.text, fontWeight: '600' },
-  sectionTitle: { color: colors.text, fontSize: 17, fontWeight: '800' },
-  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  body: { color: colors.text, lineHeight: 22 },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  editButton: {
+    minHeight: 44,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primarySoft,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  editText: {
+    color: colors.primaryDeep,
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  hero: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    padding: spacing.lg,
+    borderRadius: radius.xl,
+    overflow: 'hidden',
+  },
+  heroCopy: {
+    flex: 1,
+    gap: spacing.xs,
+    minWidth: 0,
+  },
+  heroTitle: {
+    ...text.h2,
+    color: colors.white,
+  },
+  heroPills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  section: {
+    gap: spacing.sm,
+  },
+  infoGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  infoTile: {
+    flexGrow: 1,
+    flexBasis: '46%',
+    gap: 4,
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceMuted,
+  },
+  infoLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  infoLabel: {
+    ...text.caption,
+    color: colors.muted,
+    letterSpacing: 0.6,
+  },
+  infoValue: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  body: {
+    ...text.body,
+    color: colors.text,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  sessionLink: {
+    minHeight: 56,
+    padding: spacing.xs,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  sessionLinkText: {
+    flex: 1,
+    color: colors.primary,
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  dependencyList: {
+    gap: spacing.xs,
+  },
   dependencyRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing.xs,
+    paddingTop: spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  dependencyCopy: {
+    flex: 1,
+    gap: 1,
+    minWidth: 0,
+  },
+  dependencyTitle: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  dependencyMeta: {
+    ...text.small,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  dangerLink: {
+    color: colors.danger,
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    lineHeight: 18,
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.xxs,
+  },
+  mutedText: {
+    ...text.small,
+  },
+  error: {
+    flex: 1,
+    color: colors.danger,
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.dangerSoft,
+  },
+  linkText: {
+    color: colors.primary,
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    lineHeight: 18,
     paddingVertical: spacing.xs,
   },
-  dependencyCopy: { flex: 1, gap: 2 },
-  dependencyTitle: { color: colors.text, fontWeight: '700' },
-  dangerLink: { color: colors.danger, fontWeight: '700' },
-  mutedText: { color: colors.muted },
-  error: { color: colors.danger, fontWeight: '600' },
-  errorBanner: {
-    gap: spacing.xs,
-    padding: spacing.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.primarySoft,
-  },
-  linkText: { color: colors.primary, fontWeight: '800' },
-  primaryButton: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-    backgroundColor: colors.primary,
-  },
-  primaryButtonText: { color: '#FFFFFF', fontWeight: '800' },
-  dangerButton: {
-    padding: spacing.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.danger,
-  },
-  dangerButtonText: { color: '#FFFFFF', fontWeight: '800', textAlign: 'center' },
-  disabled: { opacity: 0.6 },
-  state: {
-    flex: 1,
+  centeredCard: {
     alignItems: 'center',
-    justifyContent: 'center',
     gap: spacing.sm,
-    padding: spacing.lg,
-    backgroundColor: colors.background,
   },
-  stateText: { color: colors.muted },
   modalBackdrop: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(25, 48, 35, 0.35)',
+    backgroundColor: colors.overlay,
   },
   modalCard: {
     gap: spacing.md,
     padding: spacing.lg,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
+    paddingBottom: spacing.xxl,
+    borderTopLeftRadius: radius.xxl,
+    borderTopRightRadius: radius.xxl,
     backgroundColor: colors.surface,
   },
-  modalState: { gap: spacing.xs },
-  candidateList: { maxHeight: 360 },
+  modalHandle: {
+    width: 44,
+    height: 4,
+    borderRadius: radius.pill,
+    backgroundColor: colors.border,
+    alignSelf: 'center',
+    marginBottom: spacing.xxs,
+  },
+  modalState: {
+    gap: spacing.xs,
+  },
+  candidateList: {
+    maxHeight: 340,
+  },
   candidate: {
-    gap: 2,
-    paddingVertical: spacing.sm,
+    minHeight: 56,
+    paddingVertical: spacing.xs,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  candidateTitle: { color: colors.text, fontWeight: '700' },
-  secondaryButton: { padding: spacing.sm },
-  secondaryButtonText: { color: colors.primary, textAlign: 'center', fontWeight: '700' },
+  candidateCopy: {
+    flex: 1,
+    gap: 1,
+    minWidth: 0,
+  },
+  candidateTitle: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    lineHeight: 20,
+  },
 });

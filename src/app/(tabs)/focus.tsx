@@ -1,22 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { Screen } from '@/components/layout/Screen';
 import { StartSessionPanel } from '@/components/sessions/StartSessionPanel';
+import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { IconBadge } from '@/components/ui/IconBadge';
+import { Pill } from '@/components/ui/Pill';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { ProgressRing } from '@/components/ui/ProgressRing';
+import { SectionHeader } from '@/components/ui/SectionHeader';
 import {
   useSession,
   type ActiveFocusSession,
-  type SessionContextValue,
   type SessionRecovery,
 } from '@/context/session-context';
 import { useWorkItems } from '@/hooks/use-work-items';
@@ -29,7 +30,14 @@ import {
   formatSessionStatus,
   formatSessionTimer,
 } from '@/services/session-time';
-import { colors, radius, spacing } from '@/theme/tokens';
+import {
+  colors,
+  fonts,
+  gradients,
+  radius,
+  spacing,
+  text,
+} from '@/theme/tokens';
 
 // The focus tab only starts sessions on items that are still Open.
 const FOCUS_FILTERS: WorkItemFilters = { status: 'Open', type: null };
@@ -40,6 +48,8 @@ export default function FocusScreen() {
   const router = useRouter();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [endError, setEndError] = useState<string | null>(null);
+  const [pendingEnd, setPendingEnd] = useState<'Completed' | 'Cancelled' | null>(null);
+  const endRequestRef = useRef(false);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -95,11 +105,18 @@ export default function FocusScreen() {
 
   const performEnd = useCallback(
     async (reason: 'Completed' | 'Cancelled') => {
+      if (endRequestRef.current) {
+        return;
+      }
+      endRequestRef.current = true;
       if (mountedRef.current) {
         setEndError(null);
       }
       try {
         await end(reason);
+        if (mountedRef.current) {
+          setPendingEnd(null);
+        }
       } catch (endFailure) {
         if (mountedRef.current) {
           setEndError(
@@ -108,31 +125,17 @@ export default function FocusScreen() {
               : 'Không kết thúc được phiên. Phiên vẫn đang chạy, vui lòng thử lại.'
           );
         }
+      } finally {
+        endRequestRef.current = false;
       }
     },
     [end]
   );
 
-  const confirmEnd = useCallback(
-    (reason: 'Completed' | 'Cancelled') => {
-      const completed = reason === 'Completed';
-      Alert.alert(
-        completed ? 'Hoàn thành phiên' : 'Hủy phiên',
-        completed
-          ? 'Kết thúc phiên và lưu thời gian đã tập trung?'
-          : 'Hủy phiên này? Thời gian vẫn được lưu ở trạng thái đã hủy.',
-        [
-          { text: 'Không', style: 'cancel' },
-          {
-            text: completed ? 'Hoàn thành' : 'Hủy phiên',
-            style: completed ? 'default' : 'destructive',
-            onPress: () => void performEnd(reason),
-          },
-        ]
-      );
-    },
-    [performEnd]
-  );
+  const confirmEnd = useCallback((reason: 'Completed' | 'Cancelled') => {
+    setEndError(null);
+    setPendingEnd(reason);
+  }, []);
 
   function restart() {
     dismissResult();
@@ -142,17 +145,32 @@ export default function FocusScreen() {
 
   if (state.kind === 'active') {
     return (
-      <Screen eyebrow="Phiên tập trung" title="Đang tập trung">
-        <Card>
-          <Text style={styles.label}>Công việc</Text>
-          <Text style={styles.task} testID="session-active-title">
-            {state.session.workItemTitle}
-          </Text>
+      <Screen
+        eyebrow="Phiên đang chạy"
+        subtitle="Một việc, một khoảng lặng, một nhịp đều."
+        title="Tập trung"
+      >
+        <RecoveryNotice recovery={recovery} onRetry={() => void checkCurrent({ force: true })} />
+
+        <LinearGradient
+          colors={gradients.hero}
+          end={{ x: 1, y: 1 }}
+          start={{ x: 0, y: 0 }}
+          style={styles.activeHero}
+        >
+          <View style={styles.activeTop}>
+            <View style={styles.livePill}>
+              <View style={styles.liveDot} />
+              <Text style={styles.liveText}>Đang tập trung</Text>
+            </View>
+            <Text numberOfLines={2} style={styles.activeTask} testID="session-active-title">
+              {state.session.workItemTitle}
+            </Text>
+          </View>
+
           <SessionClock key={events.appState} session={state.session} />
-          <Text style={styles.meta}>
-            Đồng hồ bám mốc giờ máy chủ, tự tính lại khi quay lại ứng dụng.
-          </Text>
-          <Pressable
+
+          <PressableScale
             accessibilityRole="link"
             onPress={() =>
               router.push({
@@ -160,107 +178,146 @@ export default function FocusScreen() {
                 params: { id: state.session.sessionId },
               })
             }
+            scaleTo={0.97}
+            style={styles.detailLink}
             testID="session-active-detail"
           >
-            <Text style={styles.linkText}>Xem chi tiết phiên</Text>
-          </Pressable>
-        </Card>
+            <Text style={styles.detailLinkText}>Chi tiết phiên</Text>
+            <Ionicons color={colors.onDark} name="chevron-forward" size={14} />
+          </PressableScale>
+        </LinearGradient>
 
-        <RecoveryNotice
-          recovery={recovery}
-          onRetry={() => void checkCurrent({ force: true })}
-        />
-
-        <Card>
-          <Text style={styles.sectionTitle}>Kết thúc phiên</Text>
-          <Pressable
-            accessibilityRole="button"
+        <Card padding="xl" style={styles.controls}>
+          <SectionHeader
+            subtitle="Bạn quyết định khi nào dừng lại."
+            title="Kết thúc phiên"
+          />
+          <Button
             disabled={isEnding}
+            icon="checkmark-circle-outline"
+            label="Hoàn thành"
+            loading={isEnding}
             onPress={() => confirmEnd('Completed')}
-            style={[styles.primaryButton, isEnding && styles.disabled]}
             testID="session-complete"
-          >
-            {isEnding ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.primaryButtonText}>Hoàn thành</Text>
-            )}
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
+          />
+          <Button
             disabled={isEnding}
+            icon="close-circle-outline"
+            label="Hủy phiên"
             onPress={() => confirmEnd('Cancelled')}
-            style={[styles.dangerButton, isEnding && styles.disabled]}
             testID="session-cancel"
-          >
-            <Text style={styles.dangerButtonText}>Hủy phiên</Text>
-          </Pressable>
-          {endError ? (
-            <Text style={styles.error} testID="session-end-error">
+            variant="danger"
+          />
+          {endError && pendingEnd === null ? (
+            <Text style={styles.error} testID="session-end-inline-error">
               {endError}
             </Text>
           ) : null}
         </Card>
 
-        <AppStateEvidence events={events} />
+        <ConfirmDialog
+          cancelLabel="Không"
+          confirmLabel={pendingEnd === 'Completed' ? 'Hoàn thành' : 'Hủy phiên'}
+          destructive={pendingEnd === 'Cancelled'}
+          error={endError}
+          loading={isEnding}
+          message={
+            pendingEnd === 'Completed'
+              ? 'Kết thúc phiên và ghi nhận thời gian đã tập trung? Phiên sẽ được lưu ở trạng thái hoàn thành.'
+              : 'Hủy phiên này? Thời gian vẫn được ghi nhận nhưng phiên sẽ ở trạng thái đã hủy.'
+          }
+          onCancel={() => {
+            if (!isEnding) {
+              setPendingEnd(null);
+            }
+          }}
+          onConfirm={() => {
+            if (pendingEnd) {
+              void performEnd(pendingEnd);
+            }
+          }}
+          testIDPrefix="session-end"
+          title={pendingEnd === 'Completed' ? 'Hoàn thành phiên' : 'Hủy phiên'}
+          visible={pendingEnd !== null}
+        />
       </Screen>
     );
   }
 
   if (state.kind === 'result') {
+    const completed = state.result.status === 'Completed';
     return (
-      <Screen eyebrow="Phiên tập trung" title="Kết quả phiên">
-        <Card>
-          <Text style={styles.label}>Công việc</Text>
-          <Text style={styles.task}>{state.result.workItemTitle}</Text>
-          <Text style={styles.resultStatus} testID="session-result-status">
-            {formatSessionStatus(state.result.status)}
-          </Text>
+      <Screen
+        eyebrow="Kết quả phiên"
+        subtitle="Một khoảng thời gian đã được ghi lại."
+        title="Phiên đã khép lại"
+      >
+        <RecoveryNotice recovery={recovery} onRetry={() => void checkCurrent({ force: true })} />
+
+        <Card padding="xl" style={styles.resultHero} tone="primary">
+          <View style={[styles.resultCheck, !completed ? styles.resultCheckMuted : null]}>
+            <Ionicons
+              color={completed ? colors.primaryDeep : colors.onDark}
+              name={completed ? 'checkmark' : 'close'}
+              size={30}
+            />
+          </View>
+          <Text style={styles.resultLabel}>Thời gian ghi nhận</Text>
           <Text style={styles.resultTime} testID="session-result-gross">
             {formatDuration(state.result.grossSeconds)}
           </Text>
-          <Text style={styles.meta}>
-            Đây là thời gian thô (grossSeconds) do máy chủ ghi nhận, chưa phải điểm chất lượng.
+          <Pill
+            label={formatSessionStatus(state.result.status)}
+            testID="session-result-status"
+            tone="light"
+          />
+          <Text numberOfLines={2} style={styles.resultTask}>
+            {state.result.workItemTitle}
           </Text>
-          <Pressable
-            accessibilityRole="link"
-            onPress={() =>
-              router.push({
-                pathname: '/session/[id]',
-                params: { id: state.result.sessionId },
-              })
-            }
-            testID="session-result-detail"
-          >
-            <Text style={styles.linkText}>Xem chi tiết phiên</Text>
-          </Pressable>
         </Card>
-        <RecoveryNotice
-          recovery={recovery}
-          onRetry={() => void checkCurrent({ force: true })}
+
+        <Button
+          icon="document-text-outline"
+          label="Xem chi tiết phiên"
+          onPress={() =>
+            router.push({
+              pathname: '/session/[id]',
+              params: { id: state.result.sessionId },
+            })
+          }
+          testID="session-result-detail"
         />
-        <Pressable onPress={restart} style={styles.primaryButton} testID="session-new">
-          <Text style={styles.primaryButtonText}>Bắt đầu phiên mới</Text>
-        </Pressable>
-        <AppStateEvidence events={events} />
+        <Button
+          icon="refresh-outline"
+          label="Bắt đầu phiên mới"
+          onPress={restart}
+          testID="session-new"
+          variant="secondary"
+        />
       </Screen>
     );
   }
 
   if (state.kind === 'missing') {
     return (
-      <Screen eyebrow="Phiên tập trung" title="Không tìm thấy phiên">
-        <Card>
-          <Text style={styles.label}>Công việc</Text>
-          <Text style={styles.task}>{state.workItemTitle}</Text>
-          <Text style={styles.meta} testID="session-missing-message">
+      <Screen
+        eyebrow="Phiên tập trung"
+        subtitle="Có thể phiên đã được đóng ở một thiết bị khác."
+        title="Không tìm thấy phiên"
+      >
+        <Card padding="xl" style={styles.centeredCard}>
+          <IconBadge iconSize={26} name="compass-outline" size={58} tone="accentSoft" />
+          <Text style={styles.missingTask}>{state.workItemTitle}</Text>
+          <Text style={styles.missingMessage} testID="session-missing-message">
             {state.message}
           </Text>
         </Card>
-        <Pressable onPress={restart} style={styles.primaryButton} testID="session-missing-dismiss">
-          <Text style={styles.primaryButtonText}>Chọn công việc khác</Text>
-        </Pressable>
-        <AppStateEvidence events={events} />
+        <Button
+          icon="arrow-forward"
+          label="Chọn công việc khác"
+          onPress={restart}
+          testID="session-missing-dismiss"
+        />
       </Screen>
     );
   }
@@ -276,104 +333,175 @@ export default function FocusScreen() {
     !checkedOnce && (recovery.status === 'idle' || recovery.status === 'checking');
   if (pendingFirstCheck) {
     return (
-      <Screen eyebrow="Phiên tập trung" title="Đang kiểm tra phiên">
-        <Card>
-          <ActivityIndicator color={colors.primary} testID="session-checking-indicator" />
-          <Text style={styles.meta} testID="session-checking-message">
+      <Screen
+        eyebrow="Phiên tập trung"
+        subtitle="Chỉ mất một lát thôi."
+        title="Đang kiểm tra phiên"
+      >
+        <Card padding="xl" style={styles.centeredCard}>
+          <View style={styles.checkingOrb}>
+            <ActivityIndicator color={colors.primary} testID="session-checking-indicator" />
+          </View>
+          <Text style={styles.checkingMessage} testID="session-checking-message">
             Đang kiểm tra phiên đang chạy…
           </Text>
-          <Text style={styles.hint}>
-            Ứng dụng chưa biết bạn có phiên nào đang chạy hay không. Vui lòng đợi trong giây
-            lát.
+          <Text style={styles.centeredHint}>
+            Ứng dụng chưa biết bạn có phiên nào đang chạy hay không. Vui lòng đợi trong giây lát.
           </Text>
         </Card>
-        <AppStateEvidence events={events} />
       </Screen>
     );
   }
 
-  const selectedItem = items.find((item) => item.id === selectedId) ?? null;
-
   return (
-    <Screen eyebrow="Phiên tập trung" title="Chọn công việc">
-      <RecoveryNotice
-        recovery={recovery}
-        onRetry={() => void checkCurrent({ force: true })}
-      />
-      <Card>
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Công việc đang mở</Text>
-          <Pressable
-            accessibilityRole="button"
-            disabled={loading || refreshing}
-            onPress={() => void refresh()}
-            testID="focus-items-refresh"
-          >
-            <Text style={[styles.linkText, (loading || refreshing) && styles.disabled]}>
-              {refreshing ? 'Đang làm mới…' : 'Làm mới'}
-            </Text>
-          </Pressable>
+    <Screen
+      eyebrow="Góc tập trung"
+      subtitle="Chọn một việc đang mở, đặt thời lượng rồi để đồng hồ lo phần còn lại."
+      title="Tập trung"
+    >
+      <RecoveryNotice recovery={recovery} onRetry={() => void checkCurrent({ force: true })} />
+
+      <LinearGradient
+        colors={gradients.warm}
+        end={{ x: 1, y: 0.8 }}
+        start={{ x: 0, y: 0 }}
+        style={styles.idleHero}
+      >
+        <View style={styles.idleHeroCopy}>
+          <Text style={styles.idleEyebrow}>Bắt đầu nhẹ nhàng</Text>
+          <Text style={styles.idleTitle}>Sẵn sàng cho một phiên?</Text>
+          <Text style={styles.idleText}>
+            Chọn một công việc, đặt thời lượng và giữ cho sự chú ý ở lại thật lâu.
+          </Text>
         </View>
+        <View style={styles.idleArt}>
+          <Ionicons color={colors.primary} name="timer-outline" size={36} />
+        </View>
+      </LinearGradient>
+
+      <Card padding="md" style={styles.listCard}>
+        <SectionHeader
+          actionDisabled={loading || refreshing}
+          actionLabel={refreshing ? 'Đang làm mới…' : 'Làm mới'}
+          actionTestID="focus-items-refresh"
+          onAction={() => void refresh()}
+          subtitle="Những việc vẫn đang mở và sẵn sàng."
+          title="Công việc đang mở"
+        />
+
         {loading ? (
-          <ActivityIndicator color={colors.primary} testID="focus-items-loading" />
+          <View style={styles.loadingBlock}>
+            <ActivityIndicator color={colors.primary} testID="focus-items-loading" />
+            <Text style={styles.mutedSmall}>Đang tải công việc…</Text>
+          </View>
         ) : listError ? (
           <View style={styles.errorBlock}>
             <Text style={styles.error} testID="focus-items-error">
               {listError}
             </Text>
-            <Pressable onPress={reload} testID="focus-items-retry">
+            <PressableScale onPress={reload} scaleTo={0.96} testID="focus-items-retry">
               <Text style={styles.linkText}>Thử lại</Text>
-            </Pressable>
+            </PressableScale>
           </View>
         ) : items.length === 0 ? (
-          <Text style={styles.meta} testID="focus-items-empty">
-            Không có công việc nào đang mở. Tạo hoặc mở lại một công việc trước.
-          </Text>
+          <EmptyState
+            compact
+            description="Tạo hoặc mở lại một công việc trước khi bắt đầu phiên."
+            icon="leaf-outline"
+            testID="focus-items-empty"
+            title="Không có việc nào đang mở"
+          />
         ) : (
-          <ScrollView style={styles.itemList}>
+          <View style={styles.itemList}>
             {items.map((item) => {
               const selected = item.id === selectedId;
               return (
-                <Pressable
-                  key={item.id}
-                  onPress={() => setSelectedId(item.id)}
-                  style={[styles.itemRow, selected && styles.itemRowSelected]}
-                  testID={`focus-item-${item.id}`}
-                >
-                  <Text style={styles.itemTitle}>{item.title}</Text>
-                  <Text style={styles.meta}>
-                    {workItemTypeLabel(item.type)} · {workItemStatusLabel(item.status)}
-                  </Text>
-                </Pressable>
+                <Fragment key={item.id}>
+                  <PressableScale
+                    accessibilityLabel={`Chọn ${item.title}`}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    onPress={() => setSelectedId(item.id)}
+                    scaleTo={0.98}
+                    style={[styles.itemRow, selected ? styles.itemRowSelected : null]}
+                    testID={`focus-item-${item.id}`}
+                  >
+                    <View style={[styles.radio, selected ? styles.radioSelected : null]}>
+                      {selected ? (
+                        <Ionicons color={colors.white} name="checkmark" size={13} />
+                      ) : null}
+                    </View>
+                    <View style={styles.itemCopy}>
+                      <Text numberOfLines={2} style={styles.itemTitle}>
+                        {item.title}
+                      </Text>
+                      <Text style={styles.itemMeta}>
+                        {workItemTypeLabel(item.type)} · {workItemStatusLabel(item.status)}
+                      </Text>
+                    </View>
+                  </PressableScale>
+
+                  {selected ? (
+                    <Card
+                      padding="lg"
+                      style={styles.panelCard}
+                      testID="focus-session-panel"
+                      tone="primarySoft"
+                    >
+                      <View style={styles.panelHeader}>
+                        <IconBadge
+                          iconSize={18}
+                          name="play-circle-outline"
+                          size={40}
+                          tone="surface"
+                        />
+                        <View style={styles.panelCopy}>
+                          <Text style={styles.panelEyebrow}>Sẵn sàng</Text>
+                          <Text numberOfLines={2} style={styles.panelTitle}>
+                            {item.title}
+                          </Text>
+                        </View>
+                      </View>
+                      <StartSessionPanel
+                        key={item.id}
+                        workItemId={item.id}
+                        workItemTitle={item.title}
+                      />
+                    </Card>
+                  ) : null}
+                </Fragment>
               );
             })}
-          </ScrollView>
+          </View>
         )}
+
         {hasMore && !loading ? (
-          <Pressable onPress={loadMore} disabled={loadingMore} testID="focus-load-more">
+          <PressableScale
+            accessibilityState={{ disabled: loadingMore }}
+            disabled={loadingMore}
+            onPress={loadMore}
+            scaleTo={0.97}
+            style={styles.loadMore}
+            testID="focus-load-more"
+          >
             {loadingMore ? (
               <ActivityIndicator color={colors.primary} />
             ) : (
-              <Text style={styles.linkText}>Tải thêm</Text>
+              <>
+                <Text style={styles.linkText}>Tải thêm</Text>
+                <Ionicons color={colors.primary} name="chevron-down" size={14} />
+              </>
             )}
-          </Pressable>
+          </PressableScale>
         ) : null}
       </Card>
 
-      {selectedItem ? (
-        <Card>
-          <Text style={styles.sectionTitle}>{selectedItem.title}</Text>
-          <StartSessionPanel
-            key={selectedItem.id}
-            workItemId={selectedItem.id}
-            workItemTitle={selectedItem.title}
-          />
-        </Card>
-      ) : (
-        <Text style={styles.hint}>Chọn một công việc để đặt thời lượng và bắt đầu.</Text>
-      )}
-
-      <AppStateEvidence events={events} />
+      {selectedId === null ? (
+        <View style={styles.hintRow}>
+          <Ionicons color={colors.primary} name="arrow-up-circle-outline" size={20} />
+          <Text style={styles.hint}>Chọn một công việc để đặt thời lượng và bắt đầu.</Text>
+        </View>
+      ) : null}
     </Screen>
   );
 }
@@ -389,23 +517,44 @@ function SessionClock({ session }: { session: ActiveFocusSession }) {
   }, []);
 
   const timing = computeSessionTiming(session, nowMs);
+  const progress = timing.isOvertime
+    ? 1
+    : timing.elapsedSeconds / Math.max(1, timing.totalSeconds);
 
   return (
-    <>
-      <Text style={styles.timer} testID="session-timer">
-        {formatSessionTimer(timing)}
-      </Text>
-      <Text style={styles.meta} testID="session-elapsed">
+    <View style={styles.clockWrap}>
+      <ProgressRing
+        accessibilityLabel={`Thời gian còn lại ${formatDuration(timing.remainingSeconds)}`}
+        progress={progress}
+        size={260}
+        stroke={12}
+        style={styles.ring}
+        tone={timing.isOvertime ? 'accent' : 'light'}
+        trackColor="rgba(255, 253, 248, 0.18)"
+      >
+        <Text style={styles.timer} testID="session-timer">
+          {formatSessionTimer(timing)}
+        </Text>
+        <Text style={styles.timerCaption}>
+          {timing.isOvertime ? 'đã vượt dự kiến' : 'còn lại'}
+        </Text>
+      </ProgressRing>
+
+      <Text style={styles.elapsed} testID="session-elapsed">
         Đã trôi {formatDuration(timing.elapsedSeconds)} · Dự kiến{' '}
         {formatDuration(timing.totalSeconds)}
       </Text>
+
       {timing.isOvertime ? (
-        <Text style={styles.overtime} testID="session-overtime">
-          Đã quá thời gian dự kiến {formatDuration(timing.overtimeSeconds)}. Ứng dụng không tự kết
-          thúc phiên; bạn có thể kết thúc khi sẵn sàng.
-        </Text>
+        <View style={styles.overtimePanel}>
+          <Ionicons color={colors.accentText} name="flame-outline" size={18} />
+          <Text style={styles.overtime} testID="session-overtime">
+            Đã quá thời gian dự kiến {formatDuration(timing.overtimeSeconds)}. Máy chủ sẽ tự kết
+            thúc phiên sau tối đa 2 giờ ân hạn và ghi nhận là đã hủy; bạn nên kết thúc chủ động.
+          </Text>
+        </View>
       ) : null}
-    </>
+    </View>
   );
 }
 
@@ -423,122 +572,368 @@ function RecoveryNotice({
   }
   const failed = recovery.status === 'unavailable';
   return (
-    <Card>
-      <Text style={styles.recoveryTitle} testID="session-recovery-title">
-        {failed ? 'Không kiểm tra được phiên' : 'Phiên chưa đồng bộ'}
-      </Text>
-      <Text style={styles.meta} testID="session-recovery-message">
-        {recovery.message ??
-          (failed
-            ? 'Không kiểm tra được phiên đang chạy.'
-            : 'Máy chủ và ứng dụng đang giữ phiên khác nhau.')}
-      </Text>
-      <Pressable
-        accessibilityRole="button"
-        onPress={onRetry}
-        testID="session-recovery-retry"
-      >
+    <Card padding="md" style={styles.recovery} tone={failed ? 'accentSoft' : 'primarySoft'}>
+      <IconBadge
+        iconSize={18}
+        name={failed ? 'cloud-offline-outline' : 'sync-outline'}
+        size={40}
+        tone="surface"
+      />
+      <View style={styles.recoveryCopy}>
+        <Text style={styles.recoveryTitle} testID="session-recovery-title">
+          {failed ? 'Không kiểm tra được phiên' : 'Phiên chưa đồng bộ'}
+        </Text>
+        <Text style={styles.recoveryMessage} testID="session-recovery-message">
+          {recovery.message ??
+            (failed
+              ? 'Không kiểm tra được phiên đang chạy.'
+              : 'Máy chủ và ứng dụng đang giữ phiên khác nhau.')}
+        </Text>
+      </View>
+      <PressableScale onPress={onRetry} scaleTo={0.96} testID="session-recovery-retry">
         <Text style={styles.linkText}>Thử lại</Text>
-      </Pressable>
+      </PressableScale>
     </Card>
   );
 }
 
-const STOPPED_REASON_LABELS: Record<
-  NonNullable<SessionContextValue['events']['stoppedReason']>,
-  string
-> = {
-  closed: 'Máy chủ báo phiên đã kết thúc nên nhịp tim đã dừng.',
-  missing: 'Máy chủ không còn phiên này nên nhịp tim đã dừng.',
-  disposed: 'Phiên đã kết thúc nên nhịp tim đã dừng.',
-};
-
-function AppStateEvidence({ events }: { events: SessionContextValue['events'] }) {
-  return (
-    <View style={styles.evidence}>
-      <Text style={styles.evidenceTitle}>Bằng chứng phiên</Text>
-      <Text style={styles.evidenceText} testID="focus-app-state">
-        AppState hiện tại: {events.appState}
-      </Text>
-      <Text style={styles.evidenceText} testID="session-event-stats">
-        Event: đã gửi {events.sent} · đang chờ {events.pending} · lỗi {events.failed} · trùng{' '}
-        {events.duplicate}
-      </Text>
-      {events.stoppedReason ? (
-        <Text style={styles.evidenceText} testID="session-event-stopped">
-          {STOPPED_REASON_LABELS[events.stoppedReason]}
-        </Text>
-      ) : null}
-      {events.lastError ? (
-        <Text style={[styles.evidenceText, styles.evidenceError]} testID="session-event-error">
-          {events.lastError}
-        </Text>
-      ) : null}
-      <Text style={styles.evidenceText}>
-        Hàng đợi event chỉ nằm trong bộ nhớ: app bị kill có thể mất event chưa gửi.
-      </Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  label: { color: colors.primary, fontWeight: '800' },
-  task: { color: colors.text, fontSize: 19, fontWeight: '800' },
-  timer: {
-    color: colors.primary,
-    fontSize: 58,
-    fontWeight: '900',
-    textAlign: 'center',
-    marginVertical: spacing.lg,
+  activeHero: {
+    padding: spacing.lg,
+    borderRadius: radius.xxl,
+    alignItems: 'center',
+    gap: spacing.md,
+    overflow: 'hidden',
   },
-  meta: { color: colors.muted, textAlign: 'center' },
-  overtime: { color: colors.danger, fontWeight: '700', textAlign: 'center' },
-  recoveryTitle: { color: colors.danger, fontSize: 16, fontWeight: '800' },
-  sectionTitle: { color: colors.text, fontSize: 17, fontWeight: '800' },
-  sectionHeader: {
+  activeTop: {
+    alignSelf: 'stretch',
+    gap: spacing.xs,
+  },
+  livePill: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: spacing.xs,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(255, 253, 248, 0.12)',
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 6,
+  },
+  liveDot: {
+    width: 7,
+    height: 7,
+    borderRadius: radius.pill,
+    backgroundColor: colors.accent,
+  },
+  liveText: {
+    color: colors.onDark,
+    fontFamily: fonts.semibold,
+    fontSize: 11,
+    lineHeight: 16,
+    letterSpacing: 0.2,
+  },
+  activeTask: {
+    ...text.h2,
+    color: colors.white,
+  },
+  clockWrap: {
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  ring: {
+    marginVertical: spacing.xs,
+  },
+  timer: {
+    color: colors.white,
+    fontFamily: fonts.extrabold,
+    fontSize: 56,
+    lineHeight: 64,
+    letterSpacing: -1.2,
+    fontVariant: ['tabular-nums'],
+  },
+  timerCaption: {
+    color: colors.onDarkMuted,
+    fontFamily: fonts.medium,
+    fontSize: 12,
+    lineHeight: 16,
+    marginTop: -spacing.xs,
+  },
+  elapsed: {
+    color: colors.onDarkMuted,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
+  overtimePanel: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.xs,
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.accentSoft,
+  },
+  overtime: {
+    flex: 1,
+    color: colors.accentText,
+    fontFamily: fonts.medium,
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  detailLink: {
+    minHeight: 40,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 253, 248, 0.3)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  detailLinkText: {
+    color: colors.onDark,
+    fontFamily: fonts.semibold,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  controls: {
     gap: spacing.sm,
   },
-  primaryButton: {
-    padding: spacing.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.primary,
+  resultHero: {
+    gap: spacing.xs,
+    alignItems: 'center',
   },
-  primaryButtonText: { color: '#FFFFFF', fontWeight: '800', textAlign: 'center' },
-  dangerButton: {
-    padding: spacing.md,
+  resultCheck: {
+    width: 64,
+    height: 64,
+    borderRadius: radius.pill,
+    backgroundColor: colors.accentSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.xs,
+  },
+  resultCheckMuted: {
+    backgroundColor: 'rgba(255, 253, 248, 0.16)',
+  },
+  resultLabel: {
+    ...text.caption,
+    color: colors.onDarkMuted,
+    textAlign: 'center',
+  },
+  resultTime: {
+    color: colors.white,
+    fontFamily: fonts.extrabold,
+    fontSize: 50,
+    lineHeight: 58,
+    letterSpacing: -1.4,
+    fontVariant: ['tabular-nums'],
+    textAlign: 'center',
+  },
+  resultTask: {
+    ...text.bodyMedium,
+    color: colors.onDark,
+    textAlign: 'center',
+    marginTop: spacing.xs,
+  },
+  centeredCard: {
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  missingTask: {
+    ...text.h3,
+    textAlign: 'center',
+  },
+  missingMessage: {
+    ...text.body,
+    color: colors.muted,
+    textAlign: 'center',
+  },
+  checkingOrb: {
+    width: 64,
+    height: 64,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkingMessage: {
+    ...text.h3,
+    textAlign: 'center',
+  },
+  centeredHint: {
+    ...text.small,
+    textAlign: 'center',
+    maxWidth: 320,
+  },
+  idleHero: {
+    minHeight: 152,
+    padding: spacing.lg,
+    borderRadius: radius.xl,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    overflow: 'hidden',
+  },
+  idleHeroCopy: {
+    flex: 1,
+    gap: spacing.xxs,
+  },
+  idleEyebrow: {
+    ...text.caption,
+    color: colors.primary,
+  },
+  idleTitle: {
+    ...text.h2,
+  },
+  idleText: {
+    ...text.small,
+    marginTop: 2,
+  },
+  idleArt: {
+    width: 66,
+    height: 66,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(255, 253, 248, 0.55)',
+    borderWidth: 1,
+    borderColor: 'rgba(46, 90, 67, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    transform: [{ rotate: '6deg' }],
+  },
+  listCard: {
+    gap: spacing.sm,
+  },
+  loadingBlock: {
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingVertical: spacing.xl,
+  },
+  mutedSmall: {
+    ...text.small,
+  },
+  errorBlock: {
+    gap: spacing.xs,
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.dangerSoft,
+  },
+  error: {
+    color: colors.danger,
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  linkText: {
+    color: colors.primary,
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    lineHeight: 18,
+    paddingVertical: spacing.xs,
+  },
+  itemList: {
+    gap: spacing.xs,
+  },
+  itemRow: {
+    minHeight: 62,
+    padding: spacing.sm,
     borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: colors.danger,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
   },
-  dangerButtonText: { color: colors.danger, fontWeight: '800', textAlign: 'center' },
-  disabled: { opacity: 0.6 },
-  error: { color: colors.danger, fontWeight: '600' },
-  errorBlock: { gap: spacing.xs },
-  linkText: { color: colors.primary, fontWeight: '800' },
-  hint: { color: colors.muted, lineHeight: 20 },
-  itemList: { maxHeight: 280 },
-  itemRow: {
+  itemRowSelected: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primarySoft,
+  },
+  radio: {
+    width: 22,
+    height: 22,
+    borderRadius: radius.pill,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioSelected: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
+  },
+  itemCopy: {
+    flex: 1,
     gap: 2,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.xs,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    minWidth: 0,
   },
-  itemRowSelected: { backgroundColor: colors.primarySoft, borderRadius: radius.sm },
-  itemTitle: { color: colors.text, fontWeight: '700' },
-  resultStatus: { color: colors.primary, fontSize: 24, fontWeight: '900', textAlign: 'center' },
-  resultTime: {
+  itemTitle: {
     color: colors.text,
-    fontSize: 48,
-    fontWeight: '900',
-    textAlign: 'center',
-    marginVertical: spacing.sm,
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    lineHeight: 20,
   },
-  evidence: { gap: spacing.sm, padding: spacing.md },
-  evidenceTitle: { color: colors.text, fontSize: 18, fontWeight: '800' },
-  evidenceText: { color: colors.muted, lineHeight: 20 },
-  evidenceError: { color: colors.danger },
+  itemMeta: {
+    ...text.small,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  loadMore: {
+    minHeight: 44,
+    alignSelf: 'center',
+    paddingHorizontal: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  panelCard: {
+    gap: spacing.md,
+  },
+  panelHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  panelCopy: {
+    flex: 1,
+    gap: 1,
+  },
+  panelEyebrow: {
+    ...text.caption,
+    color: colors.primary,
+  },
+  panelTitle: {
+    ...text.h3,
+  },
+  hintRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.xs,
+  },
+  hint: {
+    ...text.small,
+    flex: 1,
+  },
+  recovery: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  recoveryCopy: {
+    flex: 1,
+    gap: 1,
+  },
+  recoveryTitle: {
+    color: colors.text,
+    fontFamily: fonts.bold,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  recoveryMessage: {
+    color: colors.muted,
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    lineHeight: 17,
+  },
 });

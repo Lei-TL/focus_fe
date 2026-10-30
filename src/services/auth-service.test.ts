@@ -35,6 +35,10 @@ jest.mock('@/core/api/profile', () => ({
   getMe: jest.fn(),
 }));
 
+jest.mock('@/services/device-time-zone', () => ({
+  getDeviceTimeZoneId: jest.fn(() => 'Europe/Berlin'),
+}));
+
 const storage = AsyncStorage as unknown as { removeItem: jest.Mock; getItem: jest.Mock };
 const secureStore = SecureStore as jest.Mocked<typeof SecureStore>;
 const refreshMock = requestRefresh as jest.Mock;
@@ -200,7 +204,8 @@ describe('authService.login/register/logout', () => {
       email: 'user@example.com',
       password: 'password12345',
       displayName: 'Người dùng',
-      timeZoneId: 'Asia/Ho_Chi_Minh',
+      // The device zone replaces the old fixed default.
+      timeZoneId: 'Europe/Berlin',
     });
     expect(result).toEqual(profile);
     expect(tokenStore.getAccessToken()).toBeNull();

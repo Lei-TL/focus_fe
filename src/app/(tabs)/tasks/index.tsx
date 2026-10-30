@@ -1,26 +1,44 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCallback, useRef } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
   ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
-  SafeAreaView,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Chip } from '@/components/work-items/Chip';
+import { ScreenBackground } from '@/components/layout/Screen';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Chip } from '@/components/ui/Chip';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { IconBadge } from '@/components/ui/IconBadge';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { SectionHeader } from '@/components/ui/SectionHeader';
 import { WorkItemCard } from '@/components/work-items/WorkItemCard';
+import { workItemTypeIcon } from '@/components/work-items/work-item-visuals';
 import type { WorkItemDetail } from '@/core/api/types';
 import { useWorkItems } from '@/hooks/use-work-items';
 import {
   workItemStatusOptions,
   workItemTypeOptions,
 } from '@/services/work-item-options';
-import { colors, radius, spacing } from '@/theme/tokens';
+import {
+  colors,
+  fonts,
+  gradients,
+  layout,
+  radius,
+  shadows,
+  spacing,
+  text,
+} from '@/theme/tokens';
 
 export default function TasksScreen() {
   const router = useRouter();
@@ -59,76 +77,94 @@ export default function TasksScreen() {
 
   const header = (
     <View style={styles.headerBlock}>
-      <View style={styles.headerRow}>
-        <View style={styles.headerCopy}>
-          <Text style={styles.eyebrow}>Công việc</Text>
-          <Text style={styles.title}>Danh sách công việc</Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push('/tasks/new')}
-          style={styles.createButton}
-          testID="tasks-create"
-        >
-          <Text style={styles.createButtonText}>+ Tạo</Text>
-        </Pressable>
+      <View style={styles.titleBlock}>
+        <Text style={styles.eyebrow}>Không gian của bạn</Text>
+        <Text style={styles.title}>Công việc</Text>
+        <Text style={styles.subtitle}>
+          {totalCount > 0
+            ? `${totalCount} việc trong danh sách, sẵn sàng để bắt đầu.`
+            : 'Một danh sách trống là một khởi đầu nhẹ nhàng.'}
+        </Text>
       </View>
 
-      <Text style={styles.count}>
-        {totalCount > 0 ? `${totalCount} công việc` : 'Chưa có công việc'}
-      </Text>
+      <LinearGradient
+        colors={gradients.hero}
+        end={{ x: 1, y: 1 }}
+        start={{ x: 0, y: 0 }}
+        style={styles.hero}
+      >
+        <View style={styles.heroCopy}>
+          <Text style={styles.heroEyebrow}>Sắp xếp hôm nay</Text>
+          <Text style={styles.heroTitle}>Hôm nay bạn muốn hoàn thành điều gì?</Text>
+          <View style={styles.heroPill}>
+            <Ionicons color={colors.onDark} name="sparkles-outline" size={13} />
+            <Text style={styles.heroPillText}>
+              {totalCount > 0 ? `${totalCount} việc trong tầm tay` : 'Bắt đầu từ việc đầu tiên'}
+            </Text>
+          </View>
+        </View>
+        <View pointerEvents="none" style={styles.heroArt}>
+          <Ionicons color="rgba(244, 239, 227, 0.32)" name="leaf" size={76} />
+        </View>
+        <View pointerEvents="none" style={styles.heroRing} />
+      </LinearGradient>
 
-      <View style={styles.filterGroup}>
-        <Text style={styles.filterLabel}>Trạng thái</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+      <Card padding="md" style={styles.filterCard}>
+        <SectionHeader
+          subtitle="Chọn nhanh theo trạng thái và loại việc."
+          title="Bộ lọc"
+        />
+
+        <View style={styles.filterGroup}>
+          <Text style={styles.filterLabel}>Trạng thái</Text>
           <View style={styles.chipRow}>
             <Chip
               label="Tất cả"
-              selected={filters.status === null}
               onPress={() => setFilters({ ...filters, status: null })}
+              selected={filters.status === null}
               testID="filter-status-all"
             />
             {workItemStatusOptions.map((option) => (
               <Chip
                 key={option.value}
                 label={option.label}
-                selected={filters.status === option.value}
                 onPress={() => setFilters({ ...filters, status: option.value })}
+                selected={filters.status === option.value}
                 testID={`filter-status-${option.value}`}
               />
             ))}
           </View>
-        </ScrollView>
-      </View>
+        </View>
 
-      <View style={styles.filterGroup}>
-        <Text style={styles.filterLabel}>Loại</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        <View style={styles.filterGroup}>
+          <Text style={styles.filterLabel}>Loại việc</Text>
           <View style={styles.chipRow}>
             <Chip
               label="Tất cả"
-              selected={filters.type === null}
               onPress={() => setFilters({ ...filters, type: null })}
+              selected={filters.type === null}
               testID="filter-type-all"
             />
             {workItemTypeOptions.map((option) => (
               <Chip
                 key={option.value}
+                icon={workItemTypeIcon(option.value)}
                 label={option.label}
-                selected={filters.type === option.value}
                 onPress={() => setFilters({ ...filters, type: option.value })}
+                selected={filters.type === option.value}
                 testID={`filter-type-${option.value}`}
               />
             ))}
           </View>
-        </ScrollView>
-      </View>
+        </View>
+      </Card>
 
       {error && items.length > 0 ? (
         <View style={styles.errorBanner}>
-          <Text style={styles.errorText}>{error}</Text>
+          <Ionicons color={colors.danger} name="cloud-offline-outline" size={18} />
+          <Text style={styles.errorBannerText}>{error}</Text>
           <Pressable onPress={reload} testID="tasks-retry-banner">
-            <Text style={styles.retryText}>Thử lại</Text>
+            <Text style={styles.errorBannerAction}>Thử lại</Text>
           </Pressable>
         </View>
       ) : null}
@@ -139,7 +175,7 @@ export default function TasksScreen() {
     if (loading) {
       return (
         <View style={styles.state}>
-          <ActivityIndicator color={colors.primary} testID="tasks-loading" />
+          <ActivityIndicator color={colors.primary} size="large" testID="tasks-loading" />
           <Text style={styles.stateText}>Đang tải công việc…</Text>
         </View>
       );
@@ -147,121 +183,278 @@ export default function TasksScreen() {
     if (error) {
       return (
         <View style={styles.state}>
+          <IconBadge name="cloud-offline-outline" size={52} tone="accentSoft" />
+          <Text style={styles.stateTitle}>Chưa tải được danh sách</Text>
           <Text style={styles.errorText} testID="tasks-error">
             {error}
           </Text>
-          <Pressable onPress={reload} style={styles.retryButton} testID="tasks-retry">
-            <Text style={styles.retryButtonText}>Thử lại</Text>
-          </Pressable>
+          <Button icon="refresh-outline" label="Thử lại" onPress={reload} testID="tasks-retry" />
         </View>
       );
     }
     return (
-      <View style={styles.state}>
-        <Text style={styles.stateTitle} testID="tasks-empty">
-          Chưa có công việc nào
-        </Text>
-        <Text style={styles.stateText}>
-          Tạo công việc đầu tiên để bắt đầu sắp xếp phiên tập trung.
-        </Text>
-      </View>
+      <EmptyState
+        actionLabel="Tạo việc"
+        actionTestID="tasks-empty-create"
+        description="Tạo công việc đầu tiên để bắt đầu sắp xếp một ngày tập trung nhẹ nhàng."
+        icon="leaf-outline"
+        onAction={() => router.push('/tasks/new')}
+        testID="tasks-empty"
+        title="Chưa có công việc nào"
+      />
     );
   };
 
   const footer = () => {
     if (loadingMore) {
-      return <ActivityIndicator color={colors.primary} testID="tasks-loading-more" />;
+      return (
+        <View style={styles.footerState}>
+          <ActivityIndicator color={colors.primary} testID="tasks-loading-more" />
+        </View>
+      );
     }
     if (hasMore) {
       return (
-        <Pressable onPress={loadMore} style={styles.loadMore} testID="tasks-load-more">
-          <Text style={styles.loadMoreText}>Tải thêm</Text>
-        </Pressable>
+        <Button
+          label="Tải thêm"
+          onPress={loadMore}
+          style={styles.loadMore}
+          testID="tasks-load-more"
+          variant="secondary"
+        />
       );
     }
     if (items.length > 0) {
-      return <Text style={styles.endText}>Đã hết danh sách</Text>;
+      return (
+        <>
+          <Text style={styles.endText}>Bạn đã xem hết danh sách.</Text>
+          {/* Keeps the last card clear of the floating button, even on short lists. */}
+          <View style={styles.fabClearance} />
+        </>
+      );
     }
     return null;
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
+      <ScreenBackground />
       <FlatList
+        contentContainerStyle={styles.content}
         data={items}
-        keyExtractor={(item) => item.id}
-        renderItem={({ item }) => <WorkItemCard item={item} onPress={() => openItem(item)} />}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
-        ListHeaderComponent={header}
+        keyExtractor={(item) => item.id}
         ListEmptyComponent={empty}
         ListFooterComponent={footer}
-        contentContainerStyle={styles.content}
+        ListHeaderComponent={header}
+        onEndReached={loadMore}
+        onEndReachedThreshold={0.3}
         refreshControl={
           <RefreshControl
-            refreshing={refreshing}
+            colors={[colors.primary]}
             onRefresh={() => {
               void refresh();
             }}
+            refreshing={refreshing}
             tintColor={colors.primary}
           />
         }
-        onEndReached={loadMore}
-        onEndReachedThreshold={0.3}
+        renderItem={({ item }) => <WorkItemCard item={item} onPress={() => openItem(item)} />}
+        showsVerticalScrollIndicator={false}
       />
+
+      <PressableScale
+        accessibilityLabel="Tạo công việc mới"
+        onPress={() => router.push('/tasks/new')}
+        scaleTo={0.96}
+        style={styles.fab}
+        testID="tasks-create"
+      >
+        <Ionicons color={colors.white} name="add" size={20} />
+        <Text style={styles.fabText}>Tạo việc</Text>
+      </PressableScale>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.lg, paddingBottom: spacing.xl },
-  headerBlock: { gap: spacing.md, marginBottom: spacing.md },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  headerCopy: { flex: 1, gap: spacing.xs },
+  safeArea: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  content: {
+    width: '100%',
+    maxWidth: layout.maxContentWidth,
+    alignSelf: 'center',
+    paddingHorizontal: layout.screenPadding,
+    paddingTop: spacing.sm,
+    paddingBottom: 136,
+  },
+  headerBlock: {
+    gap: spacing.md,
+    marginBottom: spacing.md,
+  },
+  titleBlock: {
+    gap: spacing.xxs,
+  },
   eyebrow: {
+    ...text.caption,
     color: colors.primary,
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
   },
-  title: { color: colors.text, fontSize: 30, fontWeight: '800' },
-  createButton: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-    backgroundColor: colors.primary,
+  title: {
+    ...text.h1,
   },
-  createButtonText: { color: '#FFFFFF', fontWeight: '800' },
-  count: { color: colors.muted },
-  filterGroup: { gap: spacing.xs },
-  filterLabel: { color: colors.text, fontWeight: '700' },
-  chipRow: { flexDirection: 'row', gap: spacing.xs, paddingRight: spacing.sm },
-  separator: { height: spacing.md },
-  errorBanner: {
+  subtitle: {
+    ...text.small,
+    maxWidth: 360,
+  },
+  hero: {
+    minHeight: 156,
+    padding: spacing.lg,
+    borderRadius: radius.xl,
+    overflow: 'hidden',
+    justifyContent: 'center',
+    ...shadows.floating,
+  },
+  heroCopy: {
     gap: spacing.xs,
-    padding: spacing.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.primarySoft,
+    maxWidth: '72%',
+    zIndex: 1,
   },
-  errorText: { color: colors.danger, fontWeight: '600' },
-  retryText: { color: colors.primary, fontWeight: '800' },
-  state: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl },
-  stateTitle: { color: colors.text, fontSize: 18, fontWeight: '800' },
-  stateText: { color: colors.muted, textAlign: 'center' },
-  retryButton: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-    backgroundColor: colors.primary,
+  heroEyebrow: {
+    ...text.caption,
+    color: colors.onDarkMuted,
   },
-  retryButtonText: { color: '#FFFFFF', fontWeight: '800' },
+  heroTitle: {
+    ...text.h2,
+    color: colors.white,
+  },
+  heroPill: {
+    alignSelf: 'flex-start',
+    minHeight: 28,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(255, 253, 248, 0.14)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: spacing.xxs,
+  },
+  heroPillText: {
+    color: colors.onDark,
+    fontFamily: fonts.semibold,
+    fontSize: 11,
+    lineHeight: 16,
+  },
+  heroArt: {
+    position: 'absolute',
+    right: -8,
+    bottom: -12,
+    transform: [{ rotate: '-12deg' }],
+  },
+  heroRing: {
+    position: 'absolute',
+    right: -40,
+    top: -48,
+    width: 150,
+    height: 150,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: 'rgba(244, 239, 227, 0.16)',
+  },
+  filterCard: {
+    gap: spacing.sm,
+  },
+  filterGroup: {
+    gap: 6,
+  },
+  filterLabel: {
+    ...text.caption,
+    color: colors.muted,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  separator: {
+    height: spacing.sm,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.dangerSoft,
+  },
+  errorBannerText: {
+    flex: 1,
+    color: colors.danger,
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  errorBannerAction: {
+    color: colors.danger,
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  state: {
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.xxl,
+    paddingHorizontal: spacing.lg,
+  },
+  stateTitle: {
+    ...text.h3,
+    textAlign: 'center',
+  },
+  stateText: {
+    ...text.small,
+    textAlign: 'center',
+  },
+  errorText: {
+    color: colors.danger,
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
+  footerState: {
+    paddingVertical: spacing.lg,
+  },
   loadMore: {
-    padding: spacing.md,
     marginTop: spacing.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.primarySoft,
   },
-  loadMoreText: { color: colors.primary, fontWeight: '800', textAlign: 'center' },
-  endText: { color: colors.muted, textAlign: 'center', marginTop: spacing.md },
+  endText: {
+    ...text.small,
+    textAlign: 'center',
+    paddingVertical: spacing.lg,
+  },
+  fabClearance: {
+    height: 56,
+  },
+  fab: {
+    position: 'absolute',
+    right: layout.screenPadding,
+    bottom: spacing.lg,
+    minHeight: 52,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    zIndex: 10,
+    ...shadows.floating,
+  },
+  fabText: {
+    color: colors.white,
+    fontFamily: fonts.bold,
+    fontSize: 14,
+    lineHeight: 20,
+  },
 });

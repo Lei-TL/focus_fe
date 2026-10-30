@@ -65,6 +65,17 @@ describe('RegisterScreen', () => {
     expect(value.register).not.toHaveBeenCalled();
   });
 
+  test('announces validation errors politely', () => {
+    mockAuth();
+
+    render(<RegisterScreen />);
+    fireEvent.press(screen.getByTestId('register-submit'));
+
+    const alert = screen.getByTestId('register-error');
+    expect(alert.props.accessibilityLiveRegion).toBe('polite');
+    expect(alert.props.accessibilityRole).toBe('alert');
+  });
+
   test('rejects a password shorter than the contract minimum', () => {
     const value = mockAuth();
 
@@ -121,5 +132,45 @@ describe('RegisterScreen', () => {
     fireEvent.press(screen.getByTestId('register-submit'));
 
     await waitFor(() => expect(screen.getByText(/chưa hợp lệ/)).toBeTruthy());
+  });
+
+  test('shows the device time zone that will be sent on register', () => {
+    mockAuth();
+
+    render(<RegisterScreen />);
+
+    expect(screen.getByTestId('register-timezone')).toHaveTextContent(
+      /Dùng múi giờ thiết bị: /
+    );
+  });
+
+  test('toggles password visibility from the trailing action', () => {
+    mockAuth();
+
+    render(<RegisterScreen />);
+
+    expect(screen.getByTestId('register-password').props.secureTextEntry).toBe(true);
+    fireEvent.press(screen.getByTestId('register-password-toggle'));
+    expect(screen.getByTestId('register-password').props.secureTextEntry).toBe(false);
+    expect(screen.getByLabelText('Ẩn mật khẩu')).toBeTruthy();
+  });
+
+  test('submits when Enter is pressed in the password field', async () => {
+    const register = jest.fn().mockResolvedValue({
+      id: '1',
+      email: 'user@example.com',
+      displayName: 'Người dùng',
+      seed: 0,
+      defaultSessionMinutes: 50,
+      timeZoneId: 'Asia/Ho_Chi_Minh',
+      role: 'User',
+    });
+    mockAuth({ register });
+
+    render(<RegisterScreen />);
+    fillForm();
+    fireEvent(screen.getByTestId('register-password'), 'submitEditing');
+
+    await waitFor(() => expect(register).toHaveBeenCalledTimes(1));
   });
 });

@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { Chip } from '@/components/work-items/Chip';
+import { Button } from '@/components/ui/Button';
+import { Chip } from '@/components/ui/Chip';
+import { IconBadge } from '@/components/ui/IconBadge';
+import { PressableScale } from '@/components/ui/PressableScale';
 import { useAuth } from '@/context/auth-context';
 import { useSession } from '@/context/session-context';
 import { isSessionError, type SessionError } from '@/services/session-error';
@@ -10,7 +13,7 @@ import {
   minutesToPlannedSeconds,
   sessionDurationOptions,
 } from '@/services/session-time';
-import { colors, radius, spacing } from '@/theme/tokens';
+import { colors, fonts, radius, spacing, text } from '@/theme/tokens';
 
 type Props = {
   workItemId: string;
@@ -106,35 +109,35 @@ export function StartSessionPanel({ workItemId, workItemTitle, onStarted }: Prop
 
   return (
     <View style={styles.container}>
-      <Text style={styles.label}>Thời lượng</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-        <View style={styles.chipRow}>
-          {options.map((option) => (
-            <Chip
-              key={option}
-              label={`${option} phút`}
-              selected={minutes === option}
-              disabled={busy}
-              onPress={() => setPickedMinutes(option)}
-              testID={`session-duration-${option}`}
-            />
-          ))}
+      <View style={styles.headingRow}>
+        <View style={styles.heading}>
+          <IconBadge iconSize={16} name="time-outline" size={34} tone="primarySoft" />
+          <Text style={styles.label}>Thời lượng</Text>
         </View>
-      </ScrollView>
+        <Text style={styles.minutes}>{minutes} phút</Text>
+      </View>
 
-      <Pressable
-        accessibilityRole="button"
-        disabled={busy}
+      <View style={styles.chipRow}>
+        {options.map((option) => (
+          <Chip
+            key={option}
+            disabled={busy}
+            label={`${option} phút`}
+            onPress={() => setPickedMinutes(option)}
+            selected={minutes === option}
+            testID={`session-duration-${option}`}
+          />
+        ))}
+      </View>
+
+      <Button
+        icon="play"
+        label="Bắt đầu tập trung"
+        loading={busy}
+        loadingTestID="session-starting"
         onPress={() => void submit()}
-        style={[styles.startButton, busy && styles.disabled]}
         testID="session-start"
-      >
-        {busy ? (
-          <ActivityIndicator color="#FFFFFF" testID="session-starting" />
-        ) : (
-          <Text style={styles.startButtonText}>Bắt đầu</Text>
-        )}
-      </Pressable>
+      />
 
       {error ? (
         <View style={styles.errorBlock}>
@@ -142,13 +145,15 @@ export function StartSessionPanel({ workItemId, workItemTitle, onStarted }: Prop
             {error.message}
           </Text>
           {error.code === 'activeSessionExists' && error.sessionId ? (
-            <Pressable
-              onPress={() => void openActiveSession()}
+            <PressableScale
+              accessibilityState={{ disabled: busy }}
               disabled={busy}
+              onPress={() => void openActiveSession()}
+              scaleTo={0.96}
               testID="session-open-active"
             >
               <Text style={styles.linkText}>Mở phiên đang chạy</Text>
-            </Pressable>
+            </PressableScale>
           ) : null}
         </View>
       ) : null}
@@ -157,17 +162,54 @@ export function StartSessionPanel({ workItemId, workItemTitle, onStarted }: Prop
 }
 
 const styles = StyleSheet.create({
-  container: { gap: spacing.sm },
-  label: { color: colors.text, fontWeight: '700' },
-  chipRow: { flexDirection: 'row', gap: spacing.xs, paddingRight: spacing.sm },
-  startButton: {
-    padding: spacing.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.primary,
+  container: {
+    gap: spacing.md,
   },
-  startButtonText: { color: '#FFFFFF', fontWeight: '800', textAlign: 'center' },
-  disabled: { opacity: 0.6 },
-  errorBlock: { gap: spacing.xs },
-  error: { color: colors.danger, fontWeight: '600' },
-  linkText: { color: colors.primary, fontWeight: '800' },
+  headingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  heading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  label: {
+    ...text.h3,
+    fontSize: 16,
+    lineHeight: 22,
+  },
+  minutes: {
+    color: colors.primary,
+    fontFamily: fonts.bold,
+    fontSize: 14,
+    lineHeight: 20,
+    fontVariant: ['tabular-nums'],
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  errorBlock: {
+    gap: spacing.xs,
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.dangerSoft,
+  },
+  error: {
+    color: colors.danger,
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  linkText: {
+    color: colors.primary,
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    lineHeight: 18,
+    paddingVertical: spacing.xs,
+  },
 });

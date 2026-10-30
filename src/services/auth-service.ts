@@ -6,7 +6,7 @@ import { RefreshFailedError, refreshTokens } from '@/core/api/client';
 import { getMe } from '@/core/api/profile';
 import { tokenStore } from '@/core/auth/token-store';
 import type { LoginRequest, RegisterInput, UserProfile } from '@/domain/auth';
-import { DEFAULT_TIME_ZONE_ID } from '@/domain/auth';
+import { getDeviceTimeZoneId } from '@/services/device-time-zone';
 
 // Legacy key from the pre-Auth AsyncStorage flow. It is removed on bootstrap and
 // its value is never read or used for authentication.
@@ -55,7 +55,7 @@ export async function register(input: RegisterInput): Promise<UserProfile> {
     email: input.email,
     password: input.password,
     displayName: input.displayName,
-    timeZoneId: DEFAULT_TIME_ZONE_ID,
+    timeZoneId: getDeviceTimeZoneId(),
   });
 }
 

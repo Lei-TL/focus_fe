@@ -1,19 +1,16 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { Link, router } from 'expo-router';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { AuthScaffold } from '@/components/auth/AuthScaffold';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { TextField } from '@/components/ui/TextField';
 import { useAuth } from '@/context/auth-context';
 import { authErrorMessage } from '@/services/auth-error-message';
-import { colors, radius, spacing } from '@/theme/tokens';
+import { getDeviceTimeZoneId } from '@/services/device-time-zone';
+import { colors, fonts, radius, spacing, text } from '@/theme/tokens';
 
 const MIN_PASSWORD_LENGTH = 12;
 
@@ -22,6 +19,8 @@ export default function RegisterScreen() {
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const [timeZoneId] = useState(() => getDeviceTimeZoneId());
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -50,92 +49,130 @@ export default function RegisterScreen() {
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={styles.screen}
+    <AuthScaffold
+      eyebrow="Một khởi đầu mới"
+      subtitle="Tạo tài khoản để gieo những phiên tập trung đầu tiên."
+      title="Bắt đầu khu vườn của bạn"
     >
-      <View style={styles.form}>
-        <Text style={styles.brand}>FOCUS</Text>
-        <Text style={styles.title}>Đăng ký</Text>
-
-        <TextInput
-          style={styles.input}
-          value={displayName}
-          onChangeText={setDisplayName}
-          placeholder="Họ tên"
-          placeholderTextColor={colors.muted}
+      <Card padding="xl" style={styles.card}>
+        <TextField
+          autoCapitalize="words"
           editable={!submitting}
+          icon="person-outline"
+          label="Họ tên"
+          onChangeText={setDisplayName}
+          placeholder="Tên bạn muốn được gọi"
           testID="register-displayName"
+          textContentType="name"
+          value={displayName}
         />
-        <TextInput
-          style={styles.input}
-          value={email}
-          onChangeText={setEmail}
-          placeholder="Email"
-          placeholderTextColor={colors.muted}
+        <TextField
           autoCapitalize="none"
           autoCorrect={false}
+          editable={!submitting}
+          icon="mail-outline"
           keyboardType="email-address"
-          textContentType="emailAddress"
-          editable={!submitting}
+          label="Email"
+          onChangeText={setEmail}
+          placeholder="ban@focus.vn"
           testID="register-email"
+          textContentType="emailAddress"
+          value={email}
         />
-        <TextInput
-          style={styles.input}
-          value={password}
-          onChangeText={setPassword}
-          placeholder="Mật khẩu"
-          placeholderTextColor={colors.muted}
-          secureTextEntry
+        <TextField
           autoCapitalize="none"
-          textContentType="newPassword"
           editable={!submitting}
+          hint="Tối thiểu 12 ký tự."
+          icon="lock-closed-outline"
+          label="Mật khẩu"
+          onChangeText={setPassword}
+          onSubmitEditing={() => void onSubmit()}
+          placeholder="Tạo mật khẩu an toàn"
+          returnKeyType="go"
+          secureTextEntry={!passwordVisible}
           testID="register-password"
+          textContentType="newPassword"
+          trailingAction={{
+            icon: passwordVisible ? 'eye-off-outline' : 'eye-outline',
+            accessibilityLabel: passwordVisible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu',
+            onPress: () => setPasswordVisible((visible) => !visible),
+            testID: 'register-password-toggle',
+          }}
+          value={password}
         />
+        <Text style={styles.timeZone} testID="register-timezone">
+          Dùng múi giờ thiết bị: {timeZoneId}
+        </Text>
 
         {error ? (
-          <Text style={styles.error} testID="register-error">
-            {error}
-          </Text>
+          <View style={styles.errorBox}>
+            <Ionicons color={colors.danger} name="alert-circle-outline" size={18} />
+            <Text
+              accessibilityLiveRegion="polite"
+              accessibilityRole="alert"
+              style={styles.error}
+              testID="register-error"
+            >
+              {error}
+            </Text>
+          </View>
         ) : null}
 
-        <Pressable
-          style={[styles.button, submitting && styles.buttonDisabled]}
-          onPress={onSubmit}
-          disabled={submitting}
+        <Button
+          label="Tạo tài khoản"
+          loading={submitting}
+          loadingTestID="register-submitting"
+          onPress={() => void onSubmit()}
           testID="register-submit"
-        >
-          {submitting ? (
-            <ActivityIndicator color="#FFFFFF" testID="register-submitting" />
-          ) : (
-            <Text style={styles.buttonText}>Tạo tài khoản</Text>
-          )}
-        </Pressable>
+        />
 
-        <Link href="/(auth)/login" style={styles.linkText}>
-          Đã có tài khoản? Đăng nhập
+        <Link href="/(auth)/login" style={styles.link}>
+          <Text style={styles.linkText}>
+            Đã có tài khoản? <Text style={styles.linkStrong}>Đăng nhập</Text>
+          </Text>
         </Link>
-      </View>
-    </KeyboardAvoidingView>
+      </Card>
+    </AuthScaffold>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, justifyContent: 'center', backgroundColor: colors.background },
-  form: { gap: spacing.sm, padding: spacing.lg },
-  brand: { color: colors.primary, fontSize: 14, fontWeight: '900', letterSpacing: 4 },
-  title: { color: colors.text, fontSize: 32, fontWeight: '900', marginBottom: spacing.sm },
-  input: {
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    color: colors.text,
+  card: {
+    gap: spacing.md,
   },
-  button: { padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.primary },
-  buttonDisabled: { opacity: 0.6 },
-  buttonText: { color: '#FFFFFF', textAlign: 'center', fontWeight: '800', fontSize: 16 },
-  error: { color: colors.danger, fontWeight: '600' },
-  linkText: { color: colors.primary, fontWeight: '700', textAlign: 'center' },
+  errorBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.xs,
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.dangerSoft,
+  },
+  error: {
+    flex: 1,
+    color: colors.danger,
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  timeZone: {
+    ...text.small,
+    marginTop: -spacing.xs,
+  },
+  link: {
+    alignSelf: 'center',
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  linkText: {
+    color: colors.muted,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
+  linkStrong: {
+    color: colors.primary,
+    fontFamily: fonts.bold,
+  },
 });

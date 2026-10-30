@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { InternalAxiosRequestConfig } from 'axios';
 import { AxiosError } from 'axios';
-import { Alert } from 'react-native';
 
 import WorkItemDetailScreen from '@/app/(tabs)/tasks/[id]/index';
 import type {
@@ -158,21 +157,44 @@ describe('WorkItemDetailScreen', () => {
   test('shows the 409 message when deleting a work item that has sessions', async () => {
     mockDetail();
     deleteMock.mockRejectedValue(httpError(409));
-    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
-      buttons?.find((button) => button.style === 'destructive')?.onPress?.();
-    });
 
     render(<WorkItemDetailScreen />);
     fireEvent.press(screen.getByTestId('work-item-delete'));
+    fireEvent.press(screen.getByTestId('work-item-delete-confirm'));
 
     await waitFor(() =>
-      expect(
-        screen.getByText('Công việc đã có phiên làm việc nên không thể xóa.')
-      ).toBeTruthy()
+      expect(screen.getByTestId('work-item-delete-error')).toHaveTextContent(
+        'Công việc đã có phiên làm việc nên không thể xóa.'
+      )
     );
     expect(deleteMock).toHaveBeenCalledWith('w1');
     expect(mockBack).not.toHaveBeenCalled();
-    alertSpy.mockRestore();
+    // The dialog stays open so the user can read the reason and back out.
+    expect(screen.getByTestId('work-item-delete-dialog')).toBeTruthy();
+  });
+
+  test('does not delete when the confirmation is cancelled', () => {
+    mockDetail();
+
+    render(<WorkItemDetailScreen />);
+    fireEvent.press(screen.getByTestId('work-item-delete'));
+    fireEvent.press(screen.getByTestId('work-item-delete-cancel'));
+
+    expect(deleteMock).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('work-item-delete-dialog')).toBeNull();
+    expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  test('deletes the work item and returns to the list after confirmation', async () => {
+    mockDetail();
+    deleteMock.mockResolvedValue();
+
+    render(<WorkItemDetailScreen />);
+    fireEvent.press(screen.getByTestId('work-item-delete'));
+    fireEvent.press(screen.getByTestId('work-item-delete-confirm'));
+
+    await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1));
+    expect(deleteMock).toHaveBeenCalledWith('w1');
   });
 
   test('shows the duplicate dependency message on 409', async () => {
