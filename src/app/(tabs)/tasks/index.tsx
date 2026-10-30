@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
@@ -14,19 +14,20 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenBackground } from '@/components/layout/Screen';
+import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
-import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { IconBadge } from '@/components/ui/IconBadge';
 import { PressableScale } from '@/components/ui/PressableScale';
-import { SectionHeader } from '@/components/ui/SectionHeader';
 import { WorkItemCard } from '@/components/work-items/WorkItemCard';
 import { workItemTypeIcon } from '@/components/work-items/work-item-visuals';
 import type { WorkItemDetail } from '@/core/api/types';
 import { useWorkItems } from '@/hooks/use-work-items';
 import {
+  workItemStatusLabel,
   workItemStatusOptions,
+  workItemTypeLabel,
   workItemTypeOptions,
 } from '@/services/work-item-options';
 import {
@@ -39,6 +40,27 @@ import {
   spacing,
   text,
 } from '@/theme/tokens';
+
+type ActiveFilterPillProps = {
+  label: string;
+  onRemove: () => void;
+  testID: string;
+};
+
+function ActiveFilterPill({ label, onRemove, testID }: ActiveFilterPillProps) {
+  return (
+    <PressableScale
+      accessibilityLabel={`Bỏ lọc ${label}`}
+      onPress={onRemove}
+      scaleTo={0.96}
+      style={styles.activePill}
+      testID={testID}
+    >
+      <Text style={styles.activePillLabel}>{label}</Text>
+      <Ionicons color={colors.primary} name="close" size={14} />
+    </PressableScale>
+  );
+}
 
 export default function TasksScreen() {
   const router = useRouter();
@@ -56,6 +78,11 @@ export default function TasksScreen() {
     refresh,
     loadMore,
   } = useWorkItems();
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+
+  const activeFilterCount = (filters.status ? 1 : 0) + (filters.type ? 1 : 0);
+  const filterTriggerLabel =
+    activeFilterCount > 0 ? `Bộ lọc · ${activeFilterCount}` : 'Bộ lọc';
 
   const firstFocusRef = useRef(true);
   useFocusEffect(
@@ -77,87 +104,62 @@ export default function TasksScreen() {
 
   const header = (
     <View style={styles.headerBlock}>
-      <View style={styles.titleBlock}>
-        <Text style={styles.eyebrow}>Không gian của bạn</Text>
-        <Text style={styles.title}>Công việc</Text>
-        <Text style={styles.subtitle}>
-          {totalCount > 0
-            ? `${totalCount} việc trong danh sách, sẵn sàng để bắt đầu.`
-            : 'Một danh sách trống là một khởi đầu nhẹ nhàng.'}
-        </Text>
+      <View style={styles.titleRow}>
+        <LinearGradient
+          colors={gradients.hero}
+          end={{ x: 1, y: 1 }}
+          start={{ x: 0, y: 0 }}
+          style={styles.titleAccent}
+        />
+        <View style={styles.titleCopy}>
+          <Text style={styles.eyebrow}>Không gian của bạn</Text>
+          <Text style={styles.title}>Công việc</Text>
+        </View>
+        <PressableScale
+          accessibilityLabel={
+            activeFilterCount > 0
+              ? `Bộ lọc, ${activeFilterCount} bộ lọc đang bật`
+              : 'Bộ lọc'
+          }
+          accessibilityState={{ expanded: filterSheetOpen }}
+          onPress={() => setFilterSheetOpen(true)}
+          scaleTo={0.96}
+          style={styles.filterTrigger}
+          testID="tasks-filter-open"
+        >
+          <Ionicons color={colors.primary} name="options-outline" size={16} />
+          <Text style={styles.filterTriggerText}>{filterTriggerLabel}</Text>
+        </PressableScale>
       </View>
 
-      <LinearGradient
-        colors={gradients.hero}
-        end={{ x: 1, y: 1 }}
-        start={{ x: 0, y: 0 }}
-        style={styles.hero}
-      >
-        <View style={styles.heroCopy}>
-          <Text style={styles.heroEyebrow}>Sắp xếp hôm nay</Text>
-          <Text style={styles.heroTitle}>Hôm nay bạn muốn hoàn thành điều gì?</Text>
-          <View style={styles.heroPill}>
-            <Ionicons color={colors.onDark} name="sparkles-outline" size={13} />
-            <Text style={styles.heroPillText}>
-              {totalCount > 0 ? `${totalCount} việc trong tầm tay` : 'Bắt đầu từ việc đầu tiên'}
-            </Text>
-          </View>
-        </View>
-        <View pointerEvents="none" style={styles.heroArt}>
-          <Ionicons color="rgba(244, 239, 227, 0.32)" name="leaf" size={76} />
-        </View>
-        <View pointerEvents="none" style={styles.heroRing} />
-      </LinearGradient>
+      <Text style={styles.subtitle}>
+        {totalCount > 0
+          ? `${totalCount} việc trong danh sách, sẵn sàng để bắt đầu.`
+          : 'Một danh sách trống là một khởi đầu nhẹ nhàng.'}
+      </Text>
 
-      <Card padding="md" style={styles.filterCard}>
-        <SectionHeader
-          subtitle="Chọn nhanh theo trạng thái và loại việc."
-          title="Bộ lọc"
-        />
-
-        <View style={styles.filterGroup}>
-          <Text style={styles.filterLabel}>Trạng thái</Text>
-          <View style={styles.chipRow}>
-            <Chip
-              label="Tất cả"
-              onPress={() => setFilters({ ...filters, status: null })}
-              selected={filters.status === null}
-              testID="filter-status-all"
+      {activeFilterCount > 0 ? (
+        <View
+          accessibilityLabel="Bộ lọc đang áp dụng"
+          style={styles.activeFilters}
+          testID="tasks-active-filters"
+        >
+          {filters.status ? (
+            <ActiveFilterPill
+              label={workItemStatusLabel(filters.status)}
+              onRemove={() => setFilters({ ...filters, status: null })}
+              testID="tasks-active-filter-status"
             />
-            {workItemStatusOptions.map((option) => (
-              <Chip
-                key={option.value}
-                label={option.label}
-                onPress={() => setFilters({ ...filters, status: option.value })}
-                selected={filters.status === option.value}
-                testID={`filter-status-${option.value}`}
-              />
-            ))}
-          </View>
-        </View>
-
-        <View style={styles.filterGroup}>
-          <Text style={styles.filterLabel}>Loại việc</Text>
-          <View style={styles.chipRow}>
-            <Chip
-              label="Tất cả"
-              onPress={() => setFilters({ ...filters, type: null })}
-              selected={filters.type === null}
-              testID="filter-type-all"
+          ) : null}
+          {filters.type ? (
+            <ActiveFilterPill
+              label={workItemTypeLabel(filters.type)}
+              onRemove={() => setFilters({ ...filters, type: null })}
+              testID="tasks-active-filter-type"
             />
-            {workItemTypeOptions.map((option) => (
-              <Chip
-                key={option.value}
-                icon={workItemTypeIcon(option.value)}
-                label={option.label}
-                onPress={() => setFilters({ ...filters, type: option.value })}
-                selected={filters.type === option.value}
-                testID={`filter-type-${option.value}`}
-              />
-            ))}
-          </View>
+          ) : null}
         </View>
-      </Card>
+      ) : null}
 
       {error && items.length > 0 ? (
         <View style={styles.errorBanner}>
@@ -273,6 +275,66 @@ export default function TasksScreen() {
         <Ionicons color={colors.white} name="add" size={20} />
         <Text style={styles.fabText}>Tạo việc</Text>
       </PressableScale>
+
+      <BottomSheet
+        closeLabel="Xong"
+        closeTestID="tasks-filter-done"
+        onClose={() => setFilterSheetOpen(false)}
+        testID="tasks-filter-sheet"
+        title="Bộ lọc"
+        visible={filterSheetOpen}
+      >
+        <View style={styles.filterGroup}>
+          <Text style={styles.filterLabel}>Trạng thái</Text>
+          <View style={styles.chipRow}>
+            <Chip
+              label="Tất cả"
+              onPress={() => setFilters({ ...filters, status: null })}
+              selected={filters.status === null}
+              testID="filter-status-all"
+            />
+            {workItemStatusOptions.map((option) => (
+              <Chip
+                key={option.value}
+                label={option.label}
+                onPress={() => setFilters({ ...filters, status: option.value })}
+                selected={filters.status === option.value}
+                testID={`filter-status-${option.value}`}
+              />
+            ))}
+          </View>
+        </View>
+
+        <View style={styles.filterGroup}>
+          <Text style={styles.filterLabel}>Loại việc</Text>
+          <View style={styles.chipRow}>
+            <Chip
+              label="Tất cả"
+              onPress={() => setFilters({ ...filters, type: null })}
+              selected={filters.type === null}
+              testID="filter-type-all"
+            />
+            {workItemTypeOptions.map((option) => (
+              <Chip
+                key={option.value}
+                icon={workItemTypeIcon(option.value)}
+                label={option.label}
+                onPress={() => setFilters({ ...filters, type: option.value })}
+                selected={filters.type === option.value}
+                testID={`filter-type-${option.value}`}
+              />
+            ))}
+          </View>
+        </View>
+
+        <Button
+          disabled={activeFilterCount === 0}
+          label="Xóa tất cả"
+          onPress={() => setFilters({ ...filters, status: null, type: null })}
+          testID="tasks-filter-clear"
+          variant="secondary"
+        />
+      </BottomSheet>
     </SafeAreaView>
   );
 }
@@ -287,15 +349,27 @@ const styles = StyleSheet.create({
     maxWidth: layout.maxContentWidth,
     alignSelf: 'center',
     paddingHorizontal: layout.screenPadding,
-    paddingTop: spacing.sm,
+    paddingTop: spacing.xs,
     paddingBottom: 136,
   },
   headerBlock: {
-    gap: spacing.md,
-    marginBottom: spacing.md,
-  },
-  titleBlock: {
     gap: spacing.xxs,
+    marginBottom: spacing.sm,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  titleAccent: {
+    width: 4,
+    height: 40,
+    borderRadius: radius.pill,
+  },
+  titleCopy: {
+    flex: 1,
+    gap: spacing.xxs,
+    minWidth: 0,
   },
   eyebrow: {
     ...text.caption,
@@ -308,63 +382,47 @@ const styles = StyleSheet.create({
     ...text.small,
     maxWidth: 360,
   },
-  hero: {
-    minHeight: 156,
-    padding: spacing.lg,
-    borderRadius: radius.xl,
-    overflow: 'hidden',
-    justifyContent: 'center',
-    ...shadows.floating,
-  },
-  heroCopy: {
-    gap: spacing.xs,
-    maxWidth: '72%',
-    zIndex: 1,
-  },
-  heroEyebrow: {
-    ...text.caption,
-    color: colors.onDarkMuted,
-  },
-  heroTitle: {
-    ...text.h2,
-    color: colors.white,
-  },
-  heroPill: {
-    alignSelf: 'flex-start',
-    minHeight: 28,
-    paddingHorizontal: spacing.xs,
-    paddingVertical: 4,
+  filterTrigger: {
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
     borderRadius: radius.pill,
-    backgroundColor: 'rgba(255, 253, 248, 0.14)',
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    ...shadows.card,
+  },
+  filterTriggerText: {
+    color: colors.primary,
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  activeFilters: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+    paddingTop: spacing.xxs,
+  },
+  activePill: {
+    minHeight: 44,
+    paddingLeft: spacing.md,
+    paddingRight: spacing.sm,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primarySoft,
+    borderWidth: 1,
+    borderColor: colors.primarySoft,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    marginTop: spacing.xxs,
   },
-  heroPillText: {
-    color: colors.onDark,
+  activePillLabel: {
+    color: colors.primaryDeep,
     fontFamily: fonts.semibold,
-    fontSize: 11,
-    lineHeight: 16,
-  },
-  heroArt: {
-    position: 'absolute',
-    right: -8,
-    bottom: -12,
-    transform: [{ rotate: '-12deg' }],
-  },
-  heroRing: {
-    position: 'absolute',
-    right: -40,
-    top: -48,
-    width: 150,
-    height: 150,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: 'rgba(244, 239, 227, 0.16)',
-  },
-  filterCard: {
-    gap: spacing.sm,
+    fontSize: 13,
+    lineHeight: 18,
   },
   filterGroup: {
     gap: 6,
@@ -379,7 +437,7 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   separator: {
-    height: spacing.sm,
+    height: spacing.xs,
   },
   errorBanner: {
     flexDirection: 'row',

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 
 import TasksScreen from '@/app/(tabs)/tasks/index';
 import type { WorkItemDetail } from '@/core/api/types';
@@ -112,13 +112,75 @@ describe('TasksScreen', () => {
     expect(value.reload).toHaveBeenCalledTimes(1);
   });
 
-  test('updates the status filter', () => {
+  test('updates the status filter inside the bottom sheet', () => {
     const value = mockHook();
 
     render(<TasksScreen />);
+    expect(screen.queryByTestId('tasks-filter-sheet')).toBeNull();
+
+    fireEvent.press(screen.getByTestId('tasks-filter-open'));
+    expect(screen.getByTestId('tasks-filter-sheet')).toBeTruthy();
+
     fireEvent.press(screen.getByTestId('filter-status-Done'));
 
     expect(value.setFilters).toHaveBeenCalledWith({ status: 'Done', type: null });
+    // The sheet only closes on Xong, the backdrop, or Android back.
+    expect(screen.getByTestId('tasks-filter-sheet')).toBeTruthy();
+  });
+
+  test('summarises active filters in the trigger and pill row', () => {
+    const value = mockHook({ filters: { status: 'Done', type: 'Coding' } });
+
+    render(<TasksScreen />);
+
+    const trigger = screen.getByTestId('tasks-filter-open');
+    expect(within(trigger).getByText('Bộ lọc · 2')).toBeTruthy();
+    expect(trigger.props.accessibilityState?.expanded).toBe(false);
+
+    expect(within(screen.getByTestId('tasks-active-filter-status')).getByText('Đã xong')).toBeTruthy();
+    expect(within(screen.getByTestId('tasks-active-filter-type')).getByText('Lập trình')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('tasks-active-filter-status'));
+    expect(value.setFilters).toHaveBeenCalledWith({ status: null, type: 'Coding' });
+
+    fireEvent.press(screen.getByTestId('tasks-active-filter-type'));
+    expect(value.setFilters).toHaveBeenCalledWith({ status: 'Done', type: null });
+  });
+
+  test('clears every filter from the sheet and disables the action when none are active', () => {
+    const withFilters = mockHook({ filters: { status: 'Done', type: 'Coding' } });
+    const view = render(<TasksScreen />);
+
+    fireEvent.press(screen.getByTestId('tasks-filter-open'));
+    fireEvent.press(screen.getByTestId('tasks-filter-clear'));
+    expect(withFilters.setFilters).toHaveBeenCalledWith({ status: null, type: null });
+    view.unmount();
+
+    const withoutFilters = mockHook();
+    render(<TasksScreen />);
+    fireEvent.press(screen.getByTestId('tasks-filter-open'));
+
+    const clear = screen.getByTestId('tasks-filter-clear');
+    expect(clear.props.accessibilityState?.disabled).toBe(true);
+    fireEvent.press(clear);
+    expect(withoutFilters.setFilters).not.toHaveBeenCalled();
+  });
+
+  test('closes the filter sheet with Xong and with the backdrop', () => {
+    mockHook();
+    render(<TasksScreen />);
+
+    fireEvent.press(screen.getByTestId('tasks-filter-open'));
+    expect(screen.getByTestId('tasks-filter-open').props.accessibilityState?.expanded).toBe(true);
+    fireEvent.press(screen.getByTestId('tasks-filter-done'));
+    expect(screen.queryByTestId('tasks-filter-sheet')).toBeNull();
+    expect(screen.getByTestId('tasks-filter-open').props.accessibilityState?.expanded).toBe(false);
+
+    fireEvent.press(screen.getByTestId('tasks-filter-open'));
+    fireEvent.press(
+      screen.getByTestId('tasks-filter-sheet-backdrop', { includeHiddenElements: true })
+    );
+    expect(screen.queryByTestId('tasks-filter-sheet')).toBeNull();
   });
 
   test('requests the next page from the load-more button', () => {
