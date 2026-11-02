@@ -212,7 +212,7 @@ describe('session-alerts scheduling', () => {
     expect(storedRecord()).toBeNull();
   });
 
-  test('skips a planned end that is already in the past', async () => {
+  test('skips a planned end that is already in the past when nothing is armed', async () => {
     await scheduleSessionEndAlert({
       sessionId: 's1',
       plannedEndMs: Date.now() - 1000,
@@ -222,6 +222,163 @@ describe('session-alerts scheduling', () => {
     expect(scheduleMock).not.toHaveBeenCalled();
     expect(cancelByIdMock).not.toHaveBeenCalled();
     expect(cancelAllMock).not.toHaveBeenCalled();
+  });
+
+  test('a planned end moved into the past clears the alert owned before it', async () => {
+    await scheduleSessionEndAlert({
+      sessionId: 's1',
+      plannedEndMs: futureMs(),
+      workItemTitle: 'Việc chính',
+    });
+
+    await scheduleSessionEndAlert({
+      sessionId: 's1',
+      plannedEndMs: Date.now() - 1000,
+      workItemTitle: 'Việc chính',
+    });
+
+    // Shortening a session past its own planned end must not leave the previous
+    // cue armed, or it fires at the old time while the session runs over. The
+    // overtime panel covers the past instant instead.
+    expect(scheduleMock).toHaveBeenCalledTimes(1);
+    expect(cancelByIdMock).toHaveBeenCalledWith('scheduled-id');
+    expect(cancelAllMock).not.toHaveBeenCalled();
+    expect(storedRecord()).toBeNull();
+  });
+
+  test('an identifier storage never got is cancelled from memory, not left armed', async () => {
+    // The native schedule succeeds and only the record write fails: the
+    // identifier would be unrecoverable after a restart, so the alert is undone
+    // from the in-memory mirror rather than kept as an orphan.
+    storage.setItem.mockImplementation((key: string, value: string) => {
+      if (key === SESSION_ALERT_RECORD_KEY && value.includes('scheduled-id')) {
+        return Promise.reject(new Error('storage full'));
+      }
+      memoryStore.set(key, value);
+      return Promise.resolve();
+    });
+
+    await expect(
+      scheduleSessionEndAlert({
+        sessionId: 's1',
+        plannedEndMs: futureMs(),
+        workItemTitle: 'Việc A',
+      })
+    ).resolves.toBeUndefined();
+
+    expect(scheduleMock).toHaveBeenCalledTimes(1);
+    expect(cancelByIdMock).toHaveBeenCalledWith('scheduled-id');
+    expect(cancelAllMock).not.toHaveBeenCalled();
+    expect(storedRecord()).toBeNull();
+  });
+
+  test('a lost identifier whose undo also fails stays targeted without any record', async () => {
+    // Every record write fails and the first cancel attempt fails too, so the
+    // module holds an identifier with no record at all — the state that used to
+    // make cleanup early-return and leave an alert that survives the session.
+    storage.setItem.mockImplementation((key: string, value: string) => {
+      if (key === SESSION_ALERT_RECORD_KEY) {
+        return Promise.reject(new Error('storage full'));
+      }
+      memoryStore.set(key, value);
+      return Promise.resolve();
+    });
+    cancelByIdMock.mockRejectedValueOnce(new Error('cancel failed'));
+
+    await expect(
+      scheduleSessionEndAlert({
+        sessionId: 's1',
+        plannedEndMs: futureMs(),
+        workItemTitle: 'Việc A',
+      })
+    ).resolves.toBeUndefined();
+    expect(storedRecord()).toBeNull();
+
+    await cancelSessionEndAlert();
+
+    // The retry targets the mirrored identifier by id; the absent record no
+    // longer means "nothing to cancel".
+    expect(cancelByIdMock).toHaveBeenLastCalledWith('scheduled-id');
+    expect(cancelAllMock).not.toHaveBeenCalled();
+    expect(storedRecord()).toBeNull();
+  });
+
+  test('a record left by a death between schedule and write runs the cancel-all fallback', async () => {
+    // What a process death leaves behind when the identifier never reached
+    // storage: the alert exists natively, the claim written before arming proves
+    // it, and only the app-wide fallback can remove it.
+    memoryStore.set(
+      SESSION_ALERT_RECORD_KEY,
+      JSON.stringify({ sessionId: 's1', notificationId: '' })
+    );
+
+    await cancelSessionEndAlert();
+
+    expect(cancelAllMock).toHaveBeenCalledTimes(1);
+    expect(cancelByIdMock).not.toHaveBeenCalled();
+    expect(storedRecord()).toBeNull();
+  });
+
+  test('the record is claimed before the alert is armed, so a death cannot erase it', async () => {
+    let releaseSchedule: (id: string) => void = () => undefined;
+    scheduleMock.mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          releaseSchedule = resolve;
+        })
+    );
+
+    const scheduling = scheduleSessionEndAlert({
+      sessionId: 's1',
+      plannedEndMs: futureMs(),
+      workItemTitle: 'Việc A',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // The native call is still in flight and storage already carries a record
+    // without a usable identifier, so dying here leaves the readable `unreadable`
+    // state the fallback handles rather than an absent record.
+    expect(storedRecord()).toEqual({ sessionId: 's1', notificationId: '' });
+    releaseSchedule('scheduled-id');
+    await scheduling;
+
+    expect(storedRecord()).toEqual({ sessionId: 's1', notificationId: 'scheduled-id' });
+  });
+
+  test('a cancel that starts before a newer schedule cannot erase the newer record', async () => {
+    // The request token has to cover the record write, not only the native
+    // calls: a delete issued by a superseded cancel would otherwise strand the
+    // alert the newer schedule just armed.
+    memoryStore.set(
+      SESSION_ALERT_RECORD_KEY,
+      JSON.stringify({ sessionId: 's1', notificationId: 'old-id' })
+    );
+    const staleRead = memoryStore.get(SESSION_ALERT_RECORD_KEY) as string;
+    let releaseStaleRead: (raw: string) => void = () => undefined;
+    storage.getItem.mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          releaseStaleRead = resolve;
+        })
+    );
+
+    const closing = cancelSessionEndAlert();
+    // A new session is armed while the cancel is still awaiting its read.
+    await scheduleSessionEndAlert({
+      sessionId: 's2',
+      plannedEndMs: futureMs(),
+      workItemTitle: 'Việc B',
+    });
+    // The cancel now sees the record as it was before the newer write.
+    releaseStaleRead(staleRead);
+    await closing;
+
+    expect(storedRecord()).toEqual({ sessionId: 's2', notificationId: 'scheduled-id' });
+    // Only the newer request touched storage, and it cancelled the old alert
+    // itself, so the superseded cancel did nothing at all.
+    expect(cancelByIdMock).toHaveBeenCalledTimes(1);
+    expect(cancelByIdMock).toHaveBeenCalledWith('old-id');
+    expect(cancelAllMock).not.toHaveBeenCalled();
+    expect(storage.removeItem).toHaveBeenCalledTimes(1);
   });
 
   test('cancels the alert by its stored identifier and forgets the record', async () => {

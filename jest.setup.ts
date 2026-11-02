@@ -17,15 +17,17 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 
 // expo-notifications and expo-haptics are native-only modules with no test
 // implementation. The session-alerts service imports them at module load, so a
-// shallow mock keeps that import from failing and lets tests assert against the
-// functions the service actually calls. Individual tests override the call mocks.
+// shallow mock keeps that import from failing. Only the functions the service
+// actually calls are mocked; `session-alerts.test.ts` drives them per test and
+// asserts their arguments, so a call this module stops making shows up as an
+// unused mock rather than hidden behaviour. It still cannot prove the platform
+// accepts the call shape — that needs a development build on a real device.
 jest.mock('expo-notifications', () => ({
   setNotificationHandler: jest.fn(),
   setNotificationChannelAsync: jest.fn().mockResolvedValue(undefined),
   scheduleNotificationAsync: jest.fn().mockResolvedValue('scheduled-id'),
   cancelScheduledNotificationAsync: jest.fn().mockResolvedValue(undefined),
   cancelAllScheduledNotificationsAsync: jest.fn().mockResolvedValue(undefined),
-  getPermissionsAsync: jest.fn().mockResolvedValue({ granted: false }),
   requestPermissionsAsync: jest.fn().mockResolvedValue({ granted: false }),
   addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
   AndroidImportance: { MIN: 1, LOW: 2, DEFAULT: 3, HIGH: 4, MAX: 5, NONE: 0 },

@@ -47,7 +47,9 @@ export type ScheduleSessionEndAlertInput = {
 type AlertRecord = { sessionId: string; notificationId: string };
 
 // `none` proves no alert of ours is recorded, `unreadable` means the record
-// exists but carries no usable identifier (missing, empty or broken storage).
+// exists but carries no usable identifier (missing, empty or broken storage) —
+// which is also the state a process death leaves behind, because scheduling
+// claims the record with an empty identifier before arming the native alert.
 type AlertLookup =
   | { status: 'known'; record: AlertRecord }
   | { status: 'none' }
@@ -59,6 +61,11 @@ let androidChannelReady = false;
 // behind, so a request that loses the race removes what it created instead of
 // stacking a second cue.
 let alertRequestToken = 0;
+// In-process mirror of the identifier held by the persisted record, assigned the
+// moment a native schedule resolves. Storage is the only cross-restart memory,
+// so every write of it is guarded by this mirror: a write that never lands is
+// undone from memory instead of leaving an alert nobody can target.
+let ownedAlertId: string | null = null;
 
 /** Whether this platform can present a session-end cue at all (web cannot). */
 export function alertsSupported(): boolean {
@@ -184,44 +191,96 @@ async function readAlertRecord(): Promise<AlertLookup> {
   }
 }
 
-/** Best-effort write of the owned-alert record; a failure must never throw. */
-async function writeAlertRecord(record: AlertRecord | null): Promise<void> {
+/**
+ * Best-effort write of the owned-alert record. Never throws: a session must not
+ * break over storage. The result says whether the identifier is actually
+ * recoverable from storage, which is what lets the caller undo a schedule that
+ * no later cleanup could target.
+ */
+async function writeAlertRecord(record: AlertRecord | null): Promise<boolean> {
   try {
     if (record === null) {
       await AsyncStorage.removeItem(SESSION_ALERT_RECORD_KEY);
     } else {
       await AsyncStorage.setItem(SESSION_ALERT_RECORD_KEY, JSON.stringify(record));
     }
+    return true;
   } catch {
-    // Losing the identifier costs at most one stale alert, which the next
-    // restore path replaces; it must never break a running session.
+    return false;
   }
 }
 
-async function cancelByIdentifier(notificationId: string): Promise<void> {
+/** Cancel one alert by identifier; false means it may still be scheduled. */
+async function cancelByIdentifier(notificationId: string): Promise<boolean> {
   try {
     await cancelScheduledNotificationAsync(notificationId);
+    return true;
   } catch {
     // An identifier whose alert already fired or was removed natively is
-    // exactly the end state we asked for.
+    // exactly the end state we asked for, but the caller cannot tell that apart
+    // from a real failure, so it keeps the identifier for the next cleanup.
+    return false;
+  }
+}
+
+/**
+ * App-wide cancel, reached only when a record exists without a usable
+ * identifier. This is the bounded fallback: this app schedules no other
+ * notification, so it can only remove an alert of ours.
+ */
+async function cancelAllOwnedAlerts(): Promise<boolean> {
+  try {
+    await cancelAllScheduledNotificationsAsync();
+    return true;
+  } catch {
+    return false;
   }
 }
 
 /**
  * Remove the alert this module owns. A recorded identifier is cancelled by that
  * identifier, so no other scheduled notification of the app is touched; the
- * app-wide call is only the bounded fallback for a record we cannot read.
+ * app-wide call is only the bounded fallback for a record we cannot read. The
+ * caller passes its request token: a request that has been superseded must not
+ * cancel the newer alert nor erase the record the newer request wrote.
  */
-async function clearOwnedAlert(): Promise<void> {
+async function clearOwnedAlert(request: number): Promise<void> {
   const lookup = await readAlertRecord();
-  if (lookup.status === 'none') {
+  if (request !== alertRequestToken) {
     return;
   }
+  let notificationId: string | null = null;
   if (lookup.status === 'known') {
-    await cancelByIdentifier(lookup.record.notificationId);
-  } else {
-    await cancelAllScheduledNotificationsAsync().catch(() => undefined);
+    notificationId = lookup.record.notificationId;
+  } else if (lookup.status === 'none') {
+    // No record, but this instance may still hold the identifier of an alert
+    // whose write never landed.
+    notificationId = ownedAlertId;
   }
+  if (lookup.status === 'none' && notificationId === null) {
+    // Nothing of ours is armed, and that is provable rather than assumed: every
+    // alert this instance scheduled is mirrored in memory until it is cancelled,
+    // and a death between the native schedule and the record write leaves the
+    // claim marker behind, which reads as `unreadable`, not as an absent record.
+    return;
+  }
+  let released: boolean;
+  if (notificationId === null) {
+    released = await cancelAllOwnedAlerts();
+  } else {
+    released = await cancelByIdentifier(notificationId);
+  }
+  if (!released) {
+    // Keep the mirror and the record so the next cleanup retries this exact
+    // identifier; dropping it here is what would make the alert permanent.
+    return;
+  }
+  if (request !== alertRequestToken) {
+    // Superseded while cancelling: the newer request owns the record now and has
+    // cleared what it needed to, so this one writes nothing.
+    return;
+  }
+  ownedAlertId = null;
   await writeAlertRecord(null);
 }
 
@@ -240,10 +299,10 @@ function alertBody(workItemTitle: string): string {
  * Schedule (or reschedule) the single session-end alert. The alert already owned
  * is cancelled by its stored identifier before the new one is armed, and the
  * identifier returned here is persisted so a later cancel or reschedule can
- * target it. The two steps are not atomic: if the process dies in between, the
- * next cold-start restore re-schedules from the server anchor, so the app still
- * converges on exactly one alert. A planned end that is not in the future is
- * ignored: the overtime panel already covers it.
+ * target it. A planned end that is not in the future arms nothing — the overtime
+ * panel already covers it — but it still clears the alert owned before this
+ * call, otherwise that alert would fire at the old time while the session runs
+ * over.
  */
 export async function scheduleSessionEndAlert(
   input: ScheduleSessionEndAlertInput
@@ -251,14 +310,19 @@ export async function scheduleSessionEndAlert(
   const request = ++alertRequestToken;
   try {
     const { sessionId, plannedEndMs, workItemTitle } = input;
+    await clearOwnedAlert(request);
     if (!Number.isFinite(plannedEndMs) || plannedEndMs <= Date.now()) {
       return;
     }
-    await clearOwnedAlert();
     if (request !== alertRequestToken) {
       // A newer schedule or a cancel took over while this request was awaiting.
       return;
     }
+    // Claim the record with an empty identifier before arming: a death between
+    // the native schedule and the write below then leaves a present-but-unusable
+    // record, which the next cleanup resolves through the bounded cancel-all
+    // fallback instead of early-returning on an absent one.
+    await writeAlertRecord({ sessionId, notificationId: '' });
     const notificationId = await scheduleNotificationAsync({
       content: {
         title: 'Đã hết thời gian dự kiến',
@@ -276,9 +340,25 @@ export async function scheduleSessionEndAlert(
       await cancelByIdentifier(notificationId);
       return;
     }
-    await writeAlertRecord({ sessionId, notificationId });
+    // INVARIANT: no reachable path may leave a scheduled alert that this module
+    // cannot later cancel — the identifier is mirrored in memory before it is
+    // written, so a record write that fails is undone from the mirror below, and
+    // a death here leaves the claim marker above rather than silence.
+    ownedAlertId = notificationId;
+    if (await writeAlertRecord({ sessionId, notificationId })) {
+      return;
+    }
+    // The identifier is not recoverable from storage, so a restart could not
+    // target this alert: undo the schedule from the mirror rather than leave an
+    // orphan that fires after the session is over.
+    if (await cancelByIdentifier(notificationId)) {
+      ownedAlertId = null;
+      await writeAlertRecord(null);
+    }
   } catch {
     // Scheduling is best-effort; the in-app overtime panel remains the fallback.
+    // Any alert this request armed is still targeted by `ownedAlertId` or by the
+    // record, so a failure here cannot strand one.
   }
 }
 
@@ -286,9 +366,9 @@ export async function scheduleSessionEndAlert(
 export async function cancelSessionEndAlert(): Promise<void> {
   // Invalidate an in-flight schedule first, so it cannot arm an alert for a
   // session that has already closed.
-  alertRequestToken += 1;
+  const request = ++alertRequestToken;
   try {
-    await clearOwnedAlert();
+    await clearOwnedAlert(request);
   } catch {
     // Nothing to cancel; the absence of the cue is the desired end state.
   }
