@@ -19,6 +19,12 @@ import {
   isSessionError,
 } from '@/services/session-error';
 import {
+  cancelSessionEndAlert,
+  scheduleSessionEndAlert,
+  setupSessionAlerts,
+  subscribeSessionAlertNavigation,
+} from '@/services/session-alerts';
+import {
   endFocusSession,
   getCurrentFocusSession,
   getFocusSession,
@@ -222,6 +228,11 @@ function SessionStateProvider({
   const checkControllerRef = useRef<AbortController | null>(null);
   const lastCheckRef = useRef(0);
   const closedHandledRef = useRef<string | null>(null);
+  // Deduplication key for the session-end alert effect. Tracks the last
+  // sessionId + plannedEndMs we actually scheduled, so the effect can tell
+  // "same anchor, nothing changed" from a real transition without depending
+  // on the whole state object.
+  const alertScheduledRef = useRef<string | null>(null);
 
   const activeSessionId = state.kind === 'active' ? state.session.sessionId : null;
   const { evidence: events, flushBeforeEnd } = useSessionEvents(activeSessionId);
@@ -637,6 +648,49 @@ function SessionStateProvider({
     });
     return () => subscription.remove();
   }, [checkCurrent, signedIn]);
+
+  // Out-of-app session-end cue: register the foreground handler + Android channel
+  // and the notification-tap navigation once while signed in, and tear the
+  // subscription down on sign-out/unmount. These are thin service calls; the
+  // service owns every notification/haptics concern and is fully no-op on web.
+  useEffect(() => {
+    if (!signedIn) {
+      return;
+    }
+    void setupSessionAlerts();
+    return subscribeSessionAlertNavigation();
+  }, [signedIn]);
+
+  // Keep exactly one session-end alert aligned with the active session. The
+  // trigger is the client-side planned end (server start + planned duration,
+  // corrected by the sampled clock offset). Scheduling is idempotent, so a
+  // start, a resume, a cold-start restore or a clock-anchor refresh never stacks
+  // duplicates, and the alert is cancelled as soon as the app stops timing it.
+  useEffect(() => {
+    if (state.kind !== 'active') {
+      if (alertScheduledRef.current !== null) {
+        alertScheduledRef.current = null;
+        void cancelSessionEndAlert();
+      }
+      return;
+    }
+    const { session } = state;
+    const startMs = Date.parse(session.serverStartTime);
+    if (Number.isNaN(startMs)) {
+      return;
+    }
+    const plannedEndMs = startMs + session.plannedSeconds * 1000 - session.clockOffsetMs;
+    const alertKey = `${session.sessionId}:${plannedEndMs}`;
+    if (alertScheduledRef.current === alertKey) {
+      return;
+    }
+    alertScheduledRef.current = alertKey;
+    void scheduleSessionEndAlert({
+      sessionId: session.sessionId,
+      plannedEndMs,
+      workItemTitle: session.workItemTitle,
+    });
+  }, [state]);
 
   // A heartbeat rejected with 409 means the server closed the session (worker
   // timeout or another device). Read the stored result instead of leaving the

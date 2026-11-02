@@ -11,6 +11,7 @@ import {
 import { SessionClientError } from '@/services/session-error';
 import * as sessionService from '@/services/session-service';
 import * as workItemsService from '@/services/work-items-service';
+import * as sessionAlerts from '@/services/session-alerts';
 
 let mockAuthStatus: 'signedIn' | 'signedOut' = 'signedIn';
 
@@ -30,12 +31,24 @@ jest.mock('@/services/work-items-service', () => ({
   getWorkItemDetail: jest.fn(),
 }));
 
+// The session-end cue is fully delegated to the alerts service; the provider
+// test only checks that it is driven by lifecycle transitions, never the native
+// notification API itself.
+jest.mock('@/services/session-alerts', () => ({
+  setupSessionAlerts: jest.fn().mockResolvedValue(undefined),
+  scheduleSessionEndAlert: jest.fn().mockResolvedValue(undefined),
+  cancelSessionEndAlert: jest.fn().mockResolvedValue(undefined),
+  subscribeSessionAlertNavigation: jest.fn(() => jest.fn()),
+}));
+
 const startMock = sessionService.startFocusSession as jest.Mock;
 const endMock = sessionService.endFocusSession as jest.Mock;
 const currentMock = sessionService.getCurrentFocusSession as jest.Mock;
 const detailMock = sessionService.getFocusSession as jest.Mock;
 const recordMock = sessionService.recordFocusSessionEvents as jest.Mock;
 const workItemDetailMock = workItemsService.getWorkItemDetail as jest.Mock;
+const scheduleAlertMock = sessionAlerts.scheduleSessionEndAlert as jest.Mock;
+const cancelAlertMock = sessionAlerts.cancelSessionEndAlert as jest.Mock;
 
 const started = {
   sessionId: 's1',
@@ -458,5 +471,78 @@ describe('SessionProvider event stream', () => {
     } finally {
       addSpy.mockRestore();
     }
+  });
+});
+
+describe('SessionProvider session-end alerts', () => {
+  // The preceding "event stream" describe spies AppState.addEventListener and
+  // restores it, which leaves the mock returning undefined for later tests; the
+  // provider's foreground effect and the events hook then throw on unmount. Keep
+  // AppState returning a subscription for the duration of this describe.
+  let appStateSpy: jest.SpyInstance;
+  beforeEach(() => {
+    appStateSpy = jest
+      .spyOn(AppState, 'addEventListener')
+      .mockReturnValue({ remove: jest.fn() } as never);
+  });
+  afterEach(() => {
+    appStateSpy.mockRestore();
+  });
+
+  test('schedules a session-end alert aligned to the active anchor on start', async () => {
+    startMock.mockResolvedValue(started);
+
+    renderProvider();
+    await act(async () => {
+      await captured?.start(input);
+    });
+
+    expect(scheduleAlertMock).toHaveBeenCalledTimes(1);
+    const arg = scheduleAlertMock.mock.calls[0][0] as {
+      sessionId: string;
+      plannedEndMs: number;
+      workItemTitle: string;
+    };
+    expect(arg.sessionId).toBe('s1');
+    expect(arg.workItemTitle).toBe('Việc chính');
+    const active = captured?.state;
+    const expectedEnd =
+      active?.kind === 'active'
+        ? Date.parse(active.session.serverStartTime) +
+          active.session.plannedSeconds * 1000 -
+          active.session.clockOffsetMs
+        : NaN;
+    expect(arg.plannedEndMs).toBe(expectedEnd);
+  });
+
+  test('cancels the alert once the session ends', async () => {
+    startMock.mockResolvedValue(started);
+    endMock.mockResolvedValue(ended);
+
+    renderProvider();
+    await act(async () => {
+      await captured?.start(input);
+    });
+    await act(async () => {
+      await captured?.end('Completed');
+    });
+
+    expect(cancelAlertMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('reschedules the alert when an active session is restored on boot', async () => {
+    currentMock.mockResolvedValue({
+      sessionId: 's1',
+      workItemId: 'w1',
+      status: 'Active',
+      serverStartTime: '2026-10-20T01:00:00.000Z',
+      plannedSeconds: 3000,
+      serverNow: '2026-10-20T01:02:00.000Z',
+    });
+
+    renderProvider();
+
+    await waitFor(() => expect(scheduleAlertMock).toHaveBeenCalled());
+    expect(scheduleAlertMock.mock.calls[0][0]).toMatchObject({ sessionId: 's1' });
   });
 });

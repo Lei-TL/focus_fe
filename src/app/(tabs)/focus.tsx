@@ -22,6 +22,12 @@ import {
   type SessionRecovery,
 } from '@/context/session-context';
 import { useWorkItems } from '@/hooks/use-work-items';
+import {
+  alertsSupported,
+  readSessionAlertDecision,
+  recordSessionAlertDeclined,
+  requestSessionAlertPermission,
+} from '@/services/session-alerts';
 import { isSessionError } from '@/services/session-error';
 import type { WorkItemFilters } from '@/services/work-items-service';
 import { workItemStatusLabel, workItemTypeLabel } from '@/services/work-item-options';
@@ -50,6 +56,8 @@ export default function FocusScreen() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [endError, setEndError] = useState<string | null>(null);
   const [pendingEnd, setPendingEnd] = useState<'Completed' | 'Cancelled' | null>(null);
+  const [askAlerts, setAskAlerts] = useState(false);
+  const [alertRequesting, setAlertRequesting] = useState(false);
   const endRequestRef = useRef(false);
   const mountedRef = useRef(true);
 
@@ -145,6 +153,43 @@ export default function FocusScreen() {
     dismissResult();
     setSelectedId(null);
     setEndError(null);
+  }
+
+  // Ask for notification permission the first time a session successfully starts
+  // and the decision has never been recorded on this install. This never blocks
+  // the start (the session is already running when it fires) and is skipped on
+  // web, where a native cue is impossible and the overtime panel is the fallback.
+  const maybeAskAlerts = useCallback(async () => {
+    if (!alertsSupported()) {
+      return;
+    }
+    try {
+      const decision = await readSessionAlertDecision();
+      if (decision === 'undecided' && mountedRef.current) {
+        setAskAlerts(true);
+      }
+    } catch {
+      // A failed decision read simply means we do not prompt this time.
+    }
+  }, []);
+
+  async function resolveAlerts(allow: boolean) {
+    setAskAlerts(false);
+    if (alertRequesting) {
+      return;
+    }
+    setAlertRequesting(true);
+    try {
+      if (allow) {
+        await requestSessionAlertPermission();
+      } else {
+        await recordSessionAlertDeclined();
+      }
+    } finally {
+      if (mountedRef.current) {
+        setAlertRequesting(false);
+      }
+    }
   }
 
   if (state.kind === 'active') {
@@ -243,6 +288,18 @@ export default function FocusScreen() {
           testIDPrefix="session-end"
           title={pendingEnd === 'Completed' ? 'Hoàn thành phiên' : 'Hủy phiên'}
           visible={pendingEnd !== null}
+        />
+
+        <ConfirmDialog
+          cancelLabel="Để sau"
+          confirmLabel="Cho phép"
+          loading={alertRequesting}
+          message="Focus có thể gửi một thông báo khi phiên chạm mốc thời gian dự kiến, để bạn không bỏ lỡ khi đã rời ứng dụng. Bạn luôn có thể tắt trong phần cài đặt của hệ thống."
+          onCancel={() => void resolveAlerts(false)}
+          onConfirm={() => void resolveAlerts(true)}
+          testIDPrefix="session-alerts-permission"
+          title="Thông báo khi hết thời gian dự kiến?"
+          visible={askAlerts}
         />
       </Screen>
     );
@@ -497,7 +554,10 @@ export default function FocusScreen() {
           </View>
           <StartSessionPanel
             key={selectedItem.id}
-            onStarted={() => setSelectedId(null)}
+            onStarted={() => {
+              setSelectedId(null);
+              void maybeAskAlerts();
+            }}
             workItemId={selectedItem.id}
             workItemTitle={selectedItem.title}
           />
