@@ -7,6 +7,7 @@ import { router } from 'expo-router';
 
 import {
   SESSION_ALERTS_DECISION_KEY,
+  SESSION_ALERT_RECORD_KEY,
   SESSION_END_CHANNEL_ID,
   alertsSupported,
   cancelSessionEndAlert,
@@ -22,13 +23,19 @@ import {
 import * as sessionAlertsWeb from '@/services/session-alerts.web';
 
 // The global jest.setup mock keeps the native module loadable; this file drives
-// the same mock with per-test implementations so the storage-backed decision is
-// observable and the notification calls are assertable.
+// the same mock with per-test implementations so the storage-backed decision and
+// the stored alert identifier are observable and the notification calls are
+// assertable.
+// A small in-memory store stands behind AsyncStorage so an identifier written by
+// one call really round-trips into the next one.
+const memoryStore = new Map<string, string>();
+
 jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule: true,
   default: {
     getItem: jest.fn(),
     setItem: jest.fn(),
+    removeItem: jest.fn(),
   },
 }));
 
@@ -37,29 +44,51 @@ jest.mock('expo-router', () => ({
 }));
 
 const scheduleMock = Notifications.scheduleNotificationAsync as jest.Mock;
+const cancelByIdMock = Notifications.cancelScheduledNotificationAsync as jest.Mock;
 const cancelAllMock = Notifications.cancelAllScheduledNotificationsAsync as jest.Mock;
 const requestPermissionMock = Notifications.requestPermissionsAsync as jest.Mock;
 const responseListenerMock = Notifications.addNotificationResponseReceivedListener as jest.Mock;
 const pushMock = router.push as jest.Mock;
-const storage = AsyncStorage as unknown as { getItem: jest.Mock; setItem: jest.Mock };
+const storage = AsyncStorage as unknown as {
+  getItem: jest.Mock;
+  setItem: jest.Mock;
+  removeItem: jest.Mock;
+};
 
 const futureMs = () => Date.now() + 45 * 60 * 1000;
 
+function storedRecord(): { sessionId: string; notificationId: string } | null {
+  const raw = memoryStore.get(SESSION_ALERT_RECORD_KEY);
+  return raw === undefined ? null : (JSON.parse(raw) as { sessionId: string; notificationId: string });
+}
+
 beforeEach(async () => {
   jest.clearAllMocks();
-  storage.getItem.mockResolvedValue(null);
-  storage.setItem.mockResolvedValue(undefined);
+  memoryStore.clear();
+  storage.getItem.mockImplementation((key: string) =>
+    Promise.resolve(memoryStore.get(key) ?? null)
+  );
+  storage.setItem.mockImplementation((key: string, value: string) => {
+    memoryStore.set(key, value);
+    return Promise.resolve();
+  });
+  storage.removeItem.mockImplementation((key: string) => {
+    memoryStore.delete(key);
+    return Promise.resolve();
+  });
   scheduleMock.mockResolvedValue('scheduled-id');
+  cancelByIdMock.mockResolvedValue(undefined);
   cancelAllMock.mockResolvedValue(undefined);
   requestPermissionMock.mockResolvedValue({ granted: false });
-  // Reset the service's stored identifier so each test starts from "nothing is
-  // scheduled"; cancel is a no-op that only clears the internal handle.
+  // Drop any alert a previous test left recorded, so each test starts from
+  // "nothing is scheduled and no identifier is stored".
   await cancelSessionEndAlert();
   jest.clearAllMocks();
+  memoryStore.clear();
 });
 
 describe('session-alerts scheduling', () => {
-  test('cancels stale notifications and schedules a date trigger with the session payload', async () => {
+  test('schedules a date trigger with the session payload and records its identifier', async () => {
     const plannedEndMs = futureMs();
 
     await scheduleSessionEndAlert({
@@ -68,7 +97,6 @@ describe('session-alerts scheduling', () => {
       workItemTitle: 'Việc chính',
     });
 
-    expect(cancelAllMock).toHaveBeenCalledTimes(1);
     expect(scheduleMock).toHaveBeenCalledTimes(1);
     const request = scheduleMock.mock.calls[0][0];
     expect(request.content).toMatchObject({
@@ -81,6 +109,107 @@ describe('session-alerts scheduling', () => {
       date: new Date(plannedEndMs),
     });
     expect(request.trigger.date).toBeInstanceOf(Date);
+    // The identifier the native call returns is stored, keyed with the session
+    // it belongs to, so a later cancel can target this exact alert.
+    expect(storedRecord()).toEqual({ sessionId: 's1', notificationId: 'scheduled-id' });
+  });
+
+  test('reschedules by cancelling only the stored identifier, never app-wide', async () => {
+    await scheduleSessionEndAlert({
+      sessionId: 's1',
+      plannedEndMs: futureMs(),
+      workItemTitle: 'Việc A',
+    });
+    scheduleMock.mockResolvedValue('second-id');
+    await scheduleSessionEndAlert({
+      sessionId: 's1',
+      plannedEndMs: futureMs(),
+      workItemTitle: 'Việc A',
+    });
+
+    expect(cancelByIdMock).toHaveBeenCalledTimes(1);
+    expect(cancelByIdMock).toHaveBeenCalledWith('scheduled-id');
+    expect(cancelAllMock).not.toHaveBeenCalled();
+    expect(scheduleMock).toHaveBeenCalledTimes(2);
+    expect(storedRecord()).toEqual({ sessionId: 's1', notificationId: 'second-id' });
+  });
+
+  test('a restore after a crash between cancel and schedule still leaves one alert', async () => {
+    // A previous run cancelled the alert and died before storing the new
+    // identifier: the record points at an alert that no longer exists.
+    memoryStore.set(
+      SESSION_ALERT_RECORD_KEY,
+      JSON.stringify({ sessionId: 's0', notificationId: 'orphan-id' })
+    );
+    cancelByIdMock.mockRejectedValue(new Error('notification already removed'));
+
+    await scheduleSessionEndAlert({
+      sessionId: 's1',
+      plannedEndMs: futureMs(),
+      workItemTitle: 'Việc A',
+    });
+
+    expect(cancelByIdMock).toHaveBeenCalledWith('orphan-id');
+    expect(cancelAllMock).not.toHaveBeenCalled();
+    expect(scheduleMock).toHaveBeenCalledTimes(1);
+    expect(storedRecord()).toEqual({ sessionId: 's1', notificationId: 'scheduled-id' });
+  });
+
+  test('keeps the app-wide cancel only as the fallback for an unreadable record', async () => {
+    // Cold start with a record the service cannot read: no identifier to target,
+    // so the bounded fallback is what preserves the single-alert invariant.
+    memoryStore.set(SESSION_ALERT_RECORD_KEY, 'not-json-at-all');
+
+    await scheduleSessionEndAlert({
+      sessionId: 's1',
+      plannedEndMs: futureMs(),
+      workItemTitle: 'Việc A',
+    });
+
+    expect(cancelAllMock).toHaveBeenCalledTimes(1);
+    expect(cancelByIdMock).not.toHaveBeenCalled();
+    expect(scheduleMock).toHaveBeenCalledTimes(1);
+    expect(storedRecord()).toEqual({ sessionId: 's1', notificationId: 'scheduled-id' });
+  });
+
+  test('a storage failure with no record falls back to the app-wide cancel', async () => {
+    storage.getItem.mockRejectedValue(new Error('storage unavailable'));
+
+    await scheduleSessionEndAlert({
+      sessionId: 's1',
+      plannedEndMs: futureMs(),
+      workItemTitle: 'Việc A',
+    });
+
+    expect(cancelAllMock).toHaveBeenCalledTimes(1);
+    expect(scheduleMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('a cancel that lands while a schedule is in flight leaves no orphan alert', async () => {
+    let releaseSchedule: (id: string) => void = () => undefined;
+    scheduleMock.mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          releaseSchedule = resolve;
+        })
+    );
+
+    const scheduling = scheduleSessionEndAlert({
+      sessionId: 's1',
+      plannedEndMs: futureMs(),
+      workItemTitle: 'Việc A',
+    });
+    // Let the request reach the pending native call, then close the session.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(scheduleMock).toHaveBeenCalledTimes(1);
+    await cancelSessionEndAlert();
+    releaseSchedule('late-id');
+    await scheduling;
+
+    // The superseded request removes what it created and does not rewrite the
+    // cleared record, so a closed session cannot leave a cue behind.
+    expect(cancelByIdMock).toHaveBeenCalledWith('late-id');
+    expect(storedRecord()).toBeNull();
   });
 
   test('skips a planned end that is already in the past', async () => {
@@ -91,10 +220,11 @@ describe('session-alerts scheduling', () => {
     });
 
     expect(scheduleMock).not.toHaveBeenCalled();
+    expect(cancelByIdMock).not.toHaveBeenCalled();
     expect(cancelAllMock).not.toHaveBeenCalled();
   });
 
-  test('cancel clears the scheduled notification without throwing', async () => {
+  test('cancels the alert by its stored identifier and forgets the record', async () => {
     await scheduleSessionEndAlert({
       sessionId: 's1',
       plannedEndMs: futureMs(),
@@ -102,26 +232,70 @@ describe('session-alerts scheduling', () => {
     });
 
     await expect(cancelSessionEndAlert()).resolves.toBeUndefined();
-    // Once for the re-schedule's own clear, once for the explicit cancel.
-    expect(cancelAllMock).toHaveBeenCalledTimes(2);
+
+    expect(cancelByIdMock).toHaveBeenCalledWith('scheduled-id');
+    expect(cancelAllMock).not.toHaveBeenCalled();
+    expect(storedRecord()).toBeNull();
   });
 
-  test('scheduling twice keeps a single pending alert (clear-before-schedule)', async () => {
+  test('cancelling twice targets nothing after the record is gone', async () => {
     await scheduleSessionEndAlert({
       sessionId: 's1',
       plannedEndMs: futureMs(),
-      workItemTitle: 'Việc A',
+      workItemTitle: 'Việc chính',
     });
-    await scheduleSessionEndAlert({
-      sessionId: 's1',
-      plannedEndMs: futureMs(),
-      workItemTitle: 'Việc A',
-    });
+    await cancelSessionEndAlert();
+    await cancelSessionEndAlert();
 
-    // Every schedule clears all previously scheduled alerts first, so a restore
-    // never stacks duplicates: clear + schedule happen exactly once per call.
-    expect(cancelAllMock).toHaveBeenCalledTimes(2);
-    expect(scheduleMock).toHaveBeenCalledTimes(2);
+    // Only the first cancel owned an identifier; the second has nothing to do.
+    expect(cancelByIdMock).toHaveBeenCalledTimes(1);
+    expect(cancelAllMock).not.toHaveBeenCalled();
+  });
+
+  test('schedules the alert at the absolute planned end passed by the caller', async () => {
+    // The cold-start restore hands over the server-anchored instant; the service
+    // must forward it as the actual Date argument, not rebase it on `now`.
+    const serverPlannedEnd = Date.parse('2026-10-20T02:58:00.000Z');
+    jest
+      .spyOn(Date, 'now')
+      .mockReturnValue(Date.parse('2026-10-20T01:10:00.000Z') - 45 * 60 * 1000);
+
+    try {
+      await scheduleSessionEndAlert({
+        sessionId: 's1',
+        plannedEndMs: serverPlannedEnd,
+        workItemTitle: 'Việc chính',
+      });
+
+      const date = scheduleMock.mock.calls[0][0].trigger.date as Date;
+      expect(date).toBeInstanceOf(Date);
+      expect(date.getTime()).toBe(serverPlannedEnd);
+      expect(date.toISOString()).toBe('2026-10-20T02:58:00.000Z');
+    } finally {
+      jest.restoreAllMocks();
+    }
+  });
+
+  test('caps an over-long work item title and covers an empty one', async () => {
+    const longTitle = 'Làm lại giao diện báo cáo quý cho phòng kinh doanh và tiếp thị khách hàng';
+
+    await scheduleSessionEndAlert({
+      sessionId: 's1',
+      plannedEndMs: futureMs(),
+      workItemTitle: longTitle,
+    });
+    const capped = scheduleMock.mock.calls[0][0].content.body as string;
+    const [titlePart] = capped.split(' · ');
+    expect(capped.endsWith('… · phiên đang mở')).toBe(true);
+    expect((titlePart ?? '').length).toBeGreaterThan(0);
+    expect((titlePart ?? '').length).toBeLessThanOrEqual(48);
+
+    await scheduleSessionEndAlert({
+      sessionId: 's1',
+      plannedEndMs: futureMs(),
+      workItemTitle: '   ',
+    });
+    expect(scheduleMock.mock.calls[1][0].content.body).toBe('Phiên tập trung · phiên đang mở');
   });
 
   test('swallows a native schedule failure instead of rejecting', async () => {
@@ -167,13 +341,13 @@ describe('session-alerts permission', () => {
   });
 
   test('reads the persisted decision, defaulting to undecided', async () => {
-    storage.getItem.mockResolvedValue('granted');
+    memoryStore.set(SESSION_ALERTS_DECISION_KEY, 'granted');
     await expect(readSessionAlertDecision()).resolves.toBe('granted');
 
-    storage.getItem.mockResolvedValue('declined');
+    memoryStore.set(SESSION_ALERTS_DECISION_KEY, 'declined');
     await expect(readSessionAlertDecision()).resolves.toBe('declined');
 
-    storage.getItem.mockResolvedValue(null);
+    memoryStore.delete(SESSION_ALERTS_DECISION_KEY);
     await expect(readSessionAlertDecision()).resolves.toBe('undecided');
   });
 
@@ -242,6 +416,8 @@ describe('session-alerts web fallback', () => {
     await expect(sessionAlertsWeb.readSessionAlertDecision()).resolves.toBe('undecided');
     expect(typeof sessionAlertsWeb.subscribeSessionAlertNavigation()).toBe('function');
     expect(scheduleMock).not.toHaveBeenCalled();
+    expect(cancelByIdMock).not.toHaveBeenCalled();
     expect(cancelAllMock).not.toHaveBeenCalled();
+    expect(memoryStore.size).toBe(0);
   });
 });

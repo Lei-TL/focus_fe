@@ -6,6 +6,12 @@ import type { SessionContextValue } from '@/context/session-context';
 import type { SessionEventsEvidence } from '@/hooks/use-session-events';
 import { useWorkItems } from '@/hooks/use-work-items';
 import { SessionClientError } from '@/services/session-error';
+import {
+  alertsSupported,
+  readSessionAlertDecision,
+  recordSessionAlertDeclined,
+  requestSessionAlertPermission,
+} from '@/services/session-alerts';
 
 let mockSession: SessionContextValue;
 let mockFocusCallback: (() => void | (() => void)) | null = null;
@@ -34,11 +40,24 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   },
 }));
 
+// The prompt only drives the alerts service; these mocks make the once-per-install
+// read and the recorded answer observable without the native module.
+jest.mock('@/services/session-alerts', () => ({
+  alertsSupported: jest.fn(() => true),
+  readSessionAlertDecision: jest.fn(),
+  recordSessionAlertDeclined: jest.fn(),
+  requestSessionAlertPermission: jest.fn(),
+}));
+
 jest.mock('@/hooks/use-work-items', () => ({
   useWorkItems: jest.fn(),
 }));
 
 const useWorkItemsMock = useWorkItems as jest.MockedFunction<typeof useWorkItems>;
+const alertsSupportedMock = alertsSupported as jest.Mock;
+const readDecisionMock = readSessionAlertDecision as jest.Mock;
+const recordDeclinedMock = recordSessionAlertDeclined as jest.Mock;
+const requestPermissionMock = requestSessionAlertPermission as jest.Mock;
 
 function item(overrides: Partial<WorkItemDetail> = {}): WorkItemDetail {
   return {
@@ -631,5 +650,181 @@ describe('FocusScreen', () => {
     expect(screen.getByTestId('session-end-inline-error')).toHaveTextContent(
       'Mất kết nối tới máy chủ.'
     );
+  });
+});
+
+describe('FocusScreen notification permission prompt', () => {
+  const startPayload = {
+    workItemId: 'w1',
+    workItemTitle: 'Học React Native',
+    plannedSeconds: 50 * 60,
+  };
+
+  beforeEach(() => {
+    alertsSupportedMock.mockReturnValue(true);
+    readDecisionMock.mockResolvedValue('undecided');
+    recordDeclinedMock.mockResolvedValue(undefined);
+    requestPermissionMock.mockResolvedValue(true);
+  });
+
+  /** Start a session and let the provider report it running, as on a device. */
+  async function startAndShowPrompt(view: ReturnType<typeof render>) {
+    fireEvent.press(screen.getByTestId('focus-item-w1'));
+    fireEvent.press(screen.getByTestId('session-start'));
+    await waitFor(() => expect(mockSession.start).toHaveBeenCalledTimes(1));
+    sessionValue({
+      state: { kind: 'active', session: activeSession },
+      start: mockSession.start,
+    });
+    view.rerender(<FocusScreen />);
+    return screen.findByTestId('session-alerts-permission-dialog');
+  }
+
+  test('asks once after a successful start and a grant leaves the session untouched', async () => {
+    const start = jest.fn().mockResolvedValue(undefined);
+    sessionValue({ start });
+
+    const view = render(<FocusScreen />);
+    await startAndShowPrompt(view);
+
+    // The session is already running when the prompt appears, and answering it
+    // changes nothing about the start.
+    expect(start).toHaveBeenCalledWith(startPayload);
+    expect(readDecisionMock).toHaveBeenCalledTimes(1);
+    expect(start).toHaveBeenCalledTimes(1);
+
+    // A double tap while the OS prompt is still up must ask the native API once.
+    let releasePermission: (granted: boolean) => void = () => undefined;
+    requestPermissionMock.mockImplementationOnce(
+      () =>
+        new Promise<boolean>((resolve) => {
+          releasePermission = resolve;
+        })
+    );
+    const confirmButton = screen.getByTestId('session-alerts-permission-confirm');
+    fireEvent.press(confirmButton);
+    fireEvent.press(confirmButton);
+    await act(async () => {
+      releasePermission(true);
+    });
+
+    expect(requestPermissionMock).toHaveBeenCalledTimes(1);
+    expect(recordDeclinedMock).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('session-alerts-permission-dialog')).toBeNull();
+    // Still the same running session, still exactly one start request.
+    expect(screen.getByTestId('session-timer')).toBeTruthy();
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(start).toHaveBeenCalledWith(startPayload);
+
+    // The decision is now recorded, so a further start does not ask again.
+    readDecisionMock.mockResolvedValue('granted');
+    sessionValue({ start, state: { kind: 'idle' } });
+    view.rerender(<FocusScreen />);
+    fireEvent.press(screen.getByTestId('focus-item-w1'));
+    fireEvent.press(screen.getByTestId('session-start'));
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+    sessionValue({ start, state: { kind: 'active', session: activeSession } });
+    view.rerender(<FocusScreen />);
+
+    expect(readDecisionMock).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId('session-alerts-permission-dialog')).toBeNull();
+    expect(requestPermissionMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('records a decline and never re-asks once it is stored', async () => {
+    const start = jest.fn().mockResolvedValue(undefined);
+    sessionValue({ start });
+
+    const view = render(<FocusScreen />);
+    await startAndShowPrompt(view);
+
+    fireEvent.press(screen.getByTestId('session-alerts-permission-cancel'));
+    await waitFor(() => expect(recordDeclinedMock).toHaveBeenCalledTimes(1));
+    expect(requestPermissionMock).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('session-alerts-permission-dialog')).toBeNull();
+    expect(screen.getByTestId('session-timer')).toBeTruthy();
+
+    readDecisionMock.mockResolvedValue('declined');
+    sessionValue({ start, state: { kind: 'idle' } });
+    view.rerender(<FocusScreen />);
+    fireEvent.press(screen.getByTestId('focus-item-w1'));
+    fireEvent.press(screen.getByTestId('session-start'));
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+    sessionValue({ start, state: { kind: 'active', session: activeSession } });
+    view.rerender(<FocusScreen />);
+
+    expect(screen.queryByTestId('session-alerts-permission-dialog')).toBeNull();
+    expect(recordDeclinedMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('never shares the screen with the end-session dialog and survives the branch switch', async () => {
+    const start = jest.fn().mockResolvedValue(undefined);
+    const end = jest.fn().mockResolvedValue(undefined);
+    sessionValue({ start, end });
+
+    const view = render(<FocusScreen />);
+    await startAndShowPrompt(view);
+
+    // One modal at a time: the explicit end confirmation takes the screen and
+    // the unanswered prompt steps aside instead of stacking on top of it.
+    fireEvent.press(screen.getByTestId('session-complete'));
+    expect(screen.getByTestId('session-end-dialog')).toBeTruthy();
+    expect(screen.queryByTestId('session-alerts-permission-dialog')).toBeNull();
+
+    fireEvent.press(screen.getByTestId('session-end-cancel'));
+    expect(screen.getByTestId('session-alerts-permission-dialog')).toBeTruthy();
+
+    // The session ends while the prompt is still unanswered: the prompt follows
+    // the user into the result branch instead of being dropped with the active
+    // view, and the decision stays untouched until it is answered.
+    sessionValue({
+      start,
+      end,
+      state: {
+        kind: 'result',
+        result: {
+          sessionId: 's1',
+          workItemId: 'w1',
+          workItemTitle: 'Học React Native',
+          status: 'Completed',
+          grossSeconds: 185,
+          serverStartTime: '2026-10-20T01:00:00.000Z',
+          serverEndTime: '2026-10-20T01:03:05.000Z',
+        },
+      },
+    });
+    view.rerender(<FocusScreen />);
+
+    expect(screen.getByTestId('session-alerts-permission-dialog')).toBeTruthy();
+    expect(recordDeclinedMock).not.toHaveBeenCalled();
+    expect(requestPermissionMock).not.toHaveBeenCalled();
+  });
+
+  test('does not ask when the start fails and stays silent on web', async () => {
+    const start = jest
+      .fn()
+      .mockRejectedValue(new SessionClientError({ code: 'network', message: 'Mất kết nối.' }));
+    sessionValue({ start });
+    alertsSupportedMock.mockReturnValue(false);
+
+    const view = render(<FocusScreen />);
+    fireEvent.press(screen.getByTestId('focus-item-w1'));
+    fireEvent.press(screen.getByTestId('session-start'));
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+
+    expect(readDecisionMock).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('session-alerts-permission-dialog')).toBeNull();
+
+    // Same session, but on a platform that can present a cue: a failed start
+    // still must not open the prompt.
+    alertsSupportedMock.mockReturnValue(true);
+    sessionValue({ start });
+    view.rerender(<FocusScreen />);
+    fireEvent.press(screen.getByTestId('focus-item-w1'));
+    fireEvent.press(screen.getByTestId('session-start'));
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+
+    expect(readDecisionMock).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('session-alerts-permission-dialog')).toBeNull();
   });
 });

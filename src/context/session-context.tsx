@@ -229,9 +229,9 @@ function SessionStateProvider({
   const lastCheckRef = useRef(0);
   const closedHandledRef = useRef<string | null>(null);
   // Deduplication key for the session-end alert effect. Tracks the last
-  // sessionId + plannedEndMs we actually scheduled, so the effect can tell
-  // "same anchor, nothing changed" from a real transition without depending
-  // on the whole state object.
+  // sessionId + server-absolute planned end we actually scheduled, so the effect
+  // can tell "same anchor, nothing changed" from a real transition without
+  // depending on the whole state object.
   const alertScheduledRef = useRef<string | null>(null);
 
   const activeSessionId = state.kind === 'active' ? state.session.sessionId : null;
@@ -663,9 +663,10 @@ function SessionStateProvider({
 
   // Keep exactly one session-end alert aligned with the active session. The
   // trigger is the client-side planned end (server start + planned duration,
-  // corrected by the sampled clock offset). Scheduling is idempotent, so a
-  // start, a resume, a cold-start restore or a clock-anchor refresh never stacks
-  // duplicates, and the alert is cancelled as soon as the app stops timing it.
+  // corrected by the sampled clock offset), but the dedup key uses only the
+  // server-supplied absolute values: every current-session check re-samples the
+  // clock offset, and a key built from the offset-corrected instant would shift
+  // by that sample and cancel+reschedule the same alert on each check.
   useEffect(() => {
     if (state.kind !== 'active') {
       if (alertScheduledRef.current !== null) {
@@ -679,18 +680,32 @@ function SessionStateProvider({
     if (Number.isNaN(startMs)) {
       return;
     }
-    const plannedEndMs = startMs + session.plannedSeconds * 1000 - session.clockOffsetMs;
-    const alertKey = `${session.sessionId}:${plannedEndMs}`;
+    const serverPlannedEndMs = startMs + session.plannedSeconds * 1000;
+    const alertKey = `${session.sessionId}:${serverPlannedEndMs}`;
     if (alertScheduledRef.current === alertKey) {
       return;
     }
     alertScheduledRef.current = alertKey;
     void scheduleSessionEndAlert({
       sessionId: session.sessionId,
-      plannedEndMs,
+      plannedEndMs: serverPlannedEndMs - session.clockOffsetMs,
       workItemTitle: session.workItemTitle,
     });
   }, [state]);
+
+  // Signing out (or switching accounts) tears this provider instance down; the
+  // state-transition effect above cannot cover it, because the fresh instance
+  // starts with no memory of the alert the previous one armed. The cue must not
+  // outlive the account that scheduled it.
+  useEffect(
+    () => () => {
+      if (alertScheduledRef.current !== null) {
+        alertScheduledRef.current = null;
+        void cancelSessionEndAlert();
+      }
+    },
+    []
+  );
 
   // A heartbeat rejected with 409 means the server closed the session (worker
   // timeout or another device). Read the stored result instead of leaving the

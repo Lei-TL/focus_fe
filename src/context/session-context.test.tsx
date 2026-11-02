@@ -545,4 +545,152 @@ describe('SessionProvider session-end alerts', () => {
     await waitFor(() => expect(scheduleAlertMock).toHaveBeenCalled());
     expect(scheduleAlertMock.mock.calls[0][0]).toMatchObject({ sessionId: 's1' });
   });
+
+  test('arms the restored alert at the absolute planned end, not at now plus the duration', async () => {
+    const deviceNow = Date.parse('2026-10-20T01:10:00.000Z');
+    const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(deviceNow);
+    currentMock.mockResolvedValue({
+      sessionId: 's1',
+      workItemId: 'w1',
+      status: 'Active',
+      serverStartTime: '2026-10-20T01:00:00.000Z',
+      plannedSeconds: 3000,
+      serverNow: '2026-10-20T01:12:00.000Z',
+    });
+
+    try {
+      renderProvider();
+      await waitFor(() => expect(scheduleAlertMock).toHaveBeenCalled());
+
+      const arg = scheduleAlertMock.mock.calls[0][0] as { sessionId: string; plannedEndMs: number };
+      // The server anchored the session at 01:00 for 50 minutes (ends 01:50
+      // server time) and its clock runs 120s ahead of this device, so the cue
+      // belongs at 01:48 on the device clock.
+      expect(arg.sessionId).toBe('s1');
+      expect(arg.plannedEndMs).toBe(Date.parse('2026-10-20T01:48:00.000Z'));
+      // Rebasing the restore on the device clock would have armed it 12 minutes
+      // late, after the session had already run out.
+      expect(arg.plannedEndMs).not.toBe(deviceNow + 3000 * 1000);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  test('does not re-arm the alert when a later check only refreshes the clock offset', async () => {
+    startMock.mockResolvedValue(started);
+
+    renderProvider();
+    await act(async () => {
+      await captured?.start(input);
+    });
+    expect(scheduleAlertMock).toHaveBeenCalledTimes(1);
+
+    // The next foreground check answers with the same session but a fresh
+    // serverNow, so only the clock offset sample changes.
+    currentMock.mockResolvedValue({
+      sessionId: 's1',
+      workItemId: 'w1',
+      status: 'Active',
+      serverStartTime: '2026-10-20T01:00:00.000Z',
+      plannedSeconds: 3000,
+      serverNow: '2026-10-20T03:33:07.000Z',
+    });
+    await act(async () => {
+      await captured?.checkCurrent({ force: true });
+    });
+
+    const refreshed = captured?.state;
+    expect(refreshed?.kind).toBe('active');
+    expect(scheduleAlertMock).toHaveBeenCalledTimes(1);
+    expect(cancelAlertMock).not.toHaveBeenCalled();
+  });
+
+  test('cancels the alert when the server no longer has the session', async () => {
+    startMock.mockResolvedValue(started);
+    const gone = new SessionClientError({ code: 'notFound', message: 'gone' });
+    endMock.mockRejectedValue(gone);
+    detailMock.mockRejectedValue(gone);
+
+    renderProvider();
+    await act(async () => {
+      await captured?.start(input);
+    });
+    await act(async () => {
+      await captured?.end('Completed');
+    });
+
+    expect(captured?.state.kind).toBe('missing');
+    expect(cancelAlertMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('cancels the alert when the end call reports the session already closed', async () => {
+    startMock.mockResolvedValue(started);
+    endMock.mockRejectedValue(new SessionClientError({ code: 'conflict', message: 'closed' }));
+    detailMock.mockResolvedValue({ ...ended, status: 'Cancelled', grossSeconds: 90 });
+
+    renderProvider();
+    await act(async () => {
+      await captured?.start(input);
+    });
+    await act(async () => {
+      await captured?.end('Completed');
+    });
+
+    expect(captured?.state).toMatchObject({
+      kind: 'result',
+      result: { status: 'Cancelled' },
+    });
+    expect(cancelAlertMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('cancels the alert when an event post reports the session already closed', async () => {
+    jest.useFakeTimers();
+    try {
+      jest.setSystemTime(Date.parse('2026-10-21T02:00:00.000Z'));
+      startMock.mockResolvedValue(started);
+      recordMock.mockRejectedValue(
+        new SessionClientError({ code: 'conflict', message: 'closed' })
+      );
+      detailMock.mockResolvedValue({ ...ended, status: 'Completed', grossSeconds: 120 });
+
+      renderProvider();
+      await act(async () => {
+        await captured?.start(input);
+      });
+      expect(scheduleAlertMock).toHaveBeenCalledTimes(1);
+
+      // The first heartbeat reaches the server after the session was closed.
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(31_000);
+      });
+
+      expect(captured?.events.stoppedReason).toBe('closed');
+      expect(captured?.state.kind).toBe('result');
+      expect(cancelAlertMock).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('cancels the alert when the signed-in account tears the session down', async () => {
+    startMock.mockResolvedValue(started);
+
+    const view = renderProvider();
+    await act(async () => {
+      await captured?.start(input);
+    });
+    expect(scheduleAlertMock).toHaveBeenCalledTimes(1);
+
+    mockAuthStatus = 'signedOut';
+    view.rerender(
+      <SessionProvider>
+        <Probe />
+      </SessionProvider>
+    );
+
+    await waitFor(() => expect(captured?.state.kind).toBe('idle'));
+    // Sign-out unmounts this provider without ever moving the state away from
+    // `active`, so the alert has to go with the instance that armed it.
+    expect(cancelAlertMock).toHaveBeenCalledTimes(1);
+  });
 });

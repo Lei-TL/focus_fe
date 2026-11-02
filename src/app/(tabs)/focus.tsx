@@ -59,6 +59,7 @@ export default function FocusScreen() {
   const [askAlerts, setAskAlerts] = useState(false);
   const [alertRequesting, setAlertRequesting] = useState(false);
   const endRequestRef = useRef(false);
+  const alertRequestRef = useRef(false);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -175,9 +176,12 @@ export default function FocusScreen() {
 
   async function resolveAlerts(allow: boolean) {
     setAskAlerts(false);
-    if (alertRequesting) {
+    // The guard reads a ref, not the `alertRequesting` state, because a double
+    // tap runs both handlers before React has committed the first update.
+    if (alertRequestRef.current) {
       return;
     }
+    alertRequestRef.current = true;
     setAlertRequesting(true);
     try {
       if (allow) {
@@ -186,11 +190,34 @@ export default function FocusScreen() {
         await recordSessionAlertDeclined();
       }
     } finally {
+      alertRequestRef.current = false;
       if (mountedRef.current) {
         setAlertRequesting(false);
       }
     }
   }
+
+  // The permission prompt is mounted by each session branch below (running,
+  // result, gone) instead of only the running one, so a prompt the user has not
+  // answered is never dropped by a session transition, and the tab keeps it while
+  // the user visits another screen. It stays behind the end-session dialog: while
+  // that dialog is open this one is not mounted at all, so only one Modal is on
+  // screen, and it re-surfaces once that dialog closes. The decision stays
+  // `undecided` until it is answered, so a later start re-asks.
+  const alertsPrompt =
+    askAlerts && pendingEnd === null ? (
+      <ConfirmDialog
+        cancelLabel="Để sau"
+        confirmLabel="Cho phép"
+        loading={alertRequesting}
+        message="Focus có thể gửi một thông báo khi phiên chạm mốc thời gian dự kiến, để bạn không bỏ lỡ khi đã rời ứng dụng. Bạn luôn có thể tắt trong phần cài đặt của hệ thống."
+        onCancel={() => void resolveAlerts(false)}
+        onConfirm={() => void resolveAlerts(true)}
+        testIDPrefix="session-alerts-permission"
+        title="Thông báo khi hết thời gian dự kiến?"
+        visible
+      />
+    ) : null;
 
   if (state.kind === 'active') {
     return (
@@ -290,17 +317,7 @@ export default function FocusScreen() {
           visible={pendingEnd !== null}
         />
 
-        <ConfirmDialog
-          cancelLabel="Để sau"
-          confirmLabel="Cho phép"
-          loading={alertRequesting}
-          message="Focus có thể gửi một thông báo khi phiên chạm mốc thời gian dự kiến, để bạn không bỏ lỡ khi đã rời ứng dụng. Bạn luôn có thể tắt trong phần cài đặt của hệ thống."
-          onCancel={() => void resolveAlerts(false)}
-          onConfirm={() => void resolveAlerts(true)}
-          testIDPrefix="session-alerts-permission"
-          title="Thông báo khi hết thời gian dự kiến?"
-          visible={askAlerts}
-        />
+        {alertsPrompt}
       </Screen>
     );
   }
@@ -355,6 +372,7 @@ export default function FocusScreen() {
           testID="session-new"
           variant="secondary"
         />
+        {alertsPrompt}
       </Screen>
     );
   }
@@ -379,6 +397,7 @@ export default function FocusScreen() {
           onPress={restart}
           testID="session-missing-dismiss"
         />
+        {alertsPrompt}
       </Screen>
     );
   }
