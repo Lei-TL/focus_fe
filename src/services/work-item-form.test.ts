@@ -74,6 +74,17 @@ describe('work item enums', () => {
 });
 
 describe('validateWorkItemForm', () => {
+  // Freeze the clock so the create-mode deadline check below never decays:
+  // 2026-10-20 09:00 local is always before the fixed 2026-10-31 18:00 input.
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date(2026, 9, 20, 9, 0, 0, 0));
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   test('rejects an empty title and does not build a request', () => {
     const result = validateWorkItemForm({ ...emptyWorkItemFormValues(), title: '   ' });
 
