@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="vi"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Focus · Dây leo bên cửa sổ</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css">
+<script src="canvaskit.js"></script><script type="module" src="lab.js"></script>
+</head><body>
+<header><div class="wrap"><b class="brand"><svg width="31" height="31" viewBox="0 0 32 32" aria-hidden="true"><path d="M8 24C-2 3 21 10 29 2C29 19 23 28 11 25C15 18 19 18 22 12Q10 18 6 30H3Z" fill="currentColor"/></svg> Focus</b><span class="mode">Skia <i>×</i> L-System</span><a id="view" href="?dev=1">Góc lập trình</a><span class="lab">BẢN THỬ ĐỘC LẬP</span></div></header>
+<main class="wrap">
+<div class="intro"><div><h1>Dây leo bên cửa sổ</h1><p>Cây tháng của lập trình viên · Dữ liệu minh họa</p></div>
+<button id="wind" aria-pressed="false" disabled><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 8h9a3 3 0 1 0-3-3M2 12h16a3 3 0 1 0-3-3M4 16h8a3 3 0 1 1-3 3"/></svg><span>Gió</span></button></div>
+<nav id="stages" aria-label="Chọn dáng cây"><button data-stage="0" aria-pressed="true">5 dáng</button><button data-stage="1">1 · Mầm</button><button data-stage="2">2 · Cây non</button><button data-stage="3">3 · Leo cọc</button><button data-stage="4">4 · Phân nhánh</button><button data-stage="5">5 · Trưởng thành</button></nav>
+<p id="state" role="status">Đang tải Skia…</p>
+<div id="pair">
+<figure><figcaption><strong><samp>&lt;/&gt;</samp> Bản vẽ Skia</strong><span id="stat">CanvasKit</span></figcaption><div class="frame"><canvas width="2172" height="724" aria-label="Dây leo sinh từ L-System với lá xanh dương. Chọn phiên bằng danh sách phía dưới."></canvas><span id="dot" hidden></span></div></figure>
+<figure><figcaption><strong>Bản phác</strong><span>Tranh tham chiếu</span></figcaption><div class="frame"><img width="2172" height="724" src="art/concept.png" alt="Bản phác năm dáng từ mầm đến cây trưởng thành"></div></figure>
+<aside id="desk" hidden>
+<label for="work">Nhánh đang xem</label>
+<select id="work"></select>
+<h2 id="issue"></h2>
+<div id="file"></div>
+<h3>Đang dở ở đâu?</h3>
+<p id="checkpoint"></p>
+<h3>Tiếp theo</h3>
+<p id="next"></p>
+<h3 id="logTitle"></h3>
+<div id="log"></div>
+<p class="help">Chọn một lá để xem phiên tương ứng. Các lá sáng cùng thuộc một công việc.</p>
+</aside>
+</div>
+<section class="readout"><div><h2>Phiên làm việc</h2><p>Chọn lá để xem mã công việc, loại phiên và chất lượng.</p></div><label><span>Phiên mẫu</span><select id="session"></select></label><div id="meta" aria-live="polite"></div></section>
+<details><summary>Hình này được sinh thế nào?</summary><p>Skia ghép nền cửa sổ, bóng và chậu với các đường cong của thân, cuống và lá. L-System tạo năm cấu trúc theo cùng một seed. Mã FOC là mã công việc giả lập. Các phiên mẫu điều khiển hình lá, độ mở và kích thước. Ảnh tham chiếu chỉ dùng để đối chiếu.</p><p>Đây là năm bộ dữ liệu thử, không mô phỏng lại điểm M4 hay đặt ngưỡng thăng cấp. Chế độ giảm chuyển động của thiết bị tắt gió lúc mở trang.</p></details>
+</main></body></html>
