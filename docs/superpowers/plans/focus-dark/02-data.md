@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-Áp dụng các ràng buộc của [kế hoạch tổng](../2026-12-13-focus-dark-mode.md#global-constraints). Kế hoạch và A, B, C đã được duyệt. Ngày 13/12/2026, DM09–12 đã triển khai và qua review trên backend. DM13 và DM14 chưa triển khai.
+Áp dụng các ràng buộc của [kế hoạch tổng](../2026-12-13-focus-dark-mode.md#global-constraints). Kế hoạch và A, B, C đã được duyệt. Đến 14/12/2026, DM09–14 đã triển khai và qua review trên bản tích hợp. DM13 cung cấp thống kê tuần. DM14 nối hợp đồng và dịch vụ FE. Màn hình thống kê thuộc DM24.
 
 DM09–13 dùng đường dẫn từ Focus_Be. DM14 dùng Focus_Fe. Làm tuần tự khi thay đổi cùng module. Endpoint xác thực chủ sở hữu từ token, kiểm tra đầu vào rồi gọi Application. Truy vấn EF ở Infrastructure. Các lớp mới đăng ký theo quy ước hiện có. Giữ tương thích client cũ và không ghi nội dung riêng tư vào log.
 
@@ -20,7 +20,7 @@ Mỗi thay đổi có schema DB phải kèm cấu hình trong `Sources/Infrastru
 
 Sau mỗi task BE, chạy lại test mục tiêu, `dotnet run --project Sources/WebApis -- --export-openapi` theo cấu hình xuất trong `contracts/README.md`, đối chiếu `contracts/openapi.json` rồi chạy `dotnet test Tests/Focus.Tests/Focus.Tests.csproj --filter "FullyQualifiedName~OpenApi|FullyQualifiedName~ArchitectureTests"`. Chỉ nhận khi qua cả hợp đồng, phân tầng và kiểm thử quyền sở hữu. DM14 bàn giao schema cho FE sau khi hợp nhất.
 
-Kết quả kiểm tra nằm trong `Focus_Be/TASKS/DM09_12_REVIEW.md`. Bốn commit backend là `3fd1baa`, `69e746a`, `cc1cc5c`, `b6cf49a`. Bản kiểm tra có phần phân trang cây và lưu tiêu đề đã tồn tại ở máy trước DM09. Để dựng lại từ riêng `b6cf49a` cần kèm `Focus_Be/.codex_tmp/dm09-12/required-local.patch`. Khi làm DM14, dùng hợp đồng tích hợp sau DM13.
+Kết quả kiểm tra nằm trong `Focus_Be/TASKS/DM09_12_REVIEW.md`. Bốn commit backend là `3fd1baa`, `69e746a`, `cc1cc5c`, `b6cf49a`. Bản kiểm tra có phần phân trang cây và lưu tiêu đề đã tồn tại ở máy trước DM09. Để dựng lại từ riêng `b6cf49a` cần kèm `Focus_Be/.codex_tmp/dm09-12/required-local.patch`. DM13 ở commit backend `aacdbcb`, DM14 ở commit frontend `3d1186e`. Đối chiếu `Focus_Be/TASKS/DM13_14_REVIEW.md` để xem bằng chứng và giới hạn. Dựng lại mã nguồn của bản tích hợp từ hai commit này cần cả `be-required-local.patch` và `fe-required-local.patch` trong `Focus_Be/.codex_tmp/dm13-14/`. Chỉ áp bản vá lên bản sao sạch tương ứng.
 
 ## Review Focus
 
@@ -90,11 +90,11 @@ Kết quả kiểm tra nằm trong `Focus_Be/TASKS/DM09_12_REVIEW.md`. Bốn com
 
 **Hợp đồng** — `GET /stats/weekly?weekStart=2026-12-07` nhận thứ Hai, trả `weekStart`, `creditedSeconds`, `days`, `byTaskType`, `byProject`, `partial` và `unknownDateCount`. Mỗi phân bổ dùng giây đã lưu, nhóm thiếu tên ghi Chưa xác định.
 
-- [ ] Viết `WeekTotalsAgreeAcrossAllGroups` cho `Assert.Equal(15600, result.CreditedSeconds)`, ngày thứ Bảy 4200 giây, dự án 10800 + 4800. Thêm tuần qua năm, phiên hủy và dữ liệu cũ.
-- [ ] Chạy `dotnet test Tests/Focus.Tests/Focus.Tests.csproj --filter "FullyQualifiedName~WeeklyStatsIntegrationTests"`. Mong đợi đỏ vì chưa có nguồn tổng hợp tuần.
-- [ ] Cộng giây đủ điều kiện bằng kiểu đủ rộng trước khi đổi đơn vị. Dùng ngày chấm cố định thứ Hai đến Chủ nhật, loại và dự án tại thời điểm chấm. Đánh dấu phần thiếu, không gộp dữ liệu chưa rõ thành 0 hoặc dùng tên việc hiện tại.
-- [ ] Chạy lại test và đối chiếu tổng 7 ngày, tổng từng phân bổ, ngày 0 hợp lệ, nhóm chưa xác định và tài khoản trống. Kiểm thử toàn bộ `dotnet test Tests/Focus.Tests/Focus.Tests.csproj` với PostgreSQL thử nghiệm.
-- [ ] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: aggregate weekly credited time by day activity and project` và bàn giao review.
+- [x] Viết `WeekTotalsAgreeAcrossAllGroups` cho `Assert.Equal(15600, result.CreditedSeconds)`, ngày thứ Bảy 4200 giây, dự án 10800 + 4800. Thêm tuần qua năm, phiên hủy và dữ liệu cũ.
+- [x] Chạy `dotnet test Tests/Focus.Tests/Focus.Tests.csproj --filter "FullyQualifiedName~WeeklyStatsIntegrationTests"`. Mong đợi đỏ vì chưa có nguồn tổng hợp tuần.
+- [x] Cộng giây đủ điều kiện bằng kiểu đủ rộng trước khi đổi đơn vị. Dùng ngày chấm cố định thứ Hai đến Chủ nhật, loại và dự án tại thời điểm chấm. Đánh dấu phần thiếu, không gộp dữ liệu chưa rõ thành 0 hoặc dùng tên việc hiện tại.
+- [x] Chạy lại test và đối chiếu tổng 7 ngày, tổng từng phân bổ, ngày 0 hợp lệ, nhóm chưa xác định và tài khoản trống. Kiểm thử toàn bộ `dotnet test Tests/Focus.Tests/Focus.Tests.csproj` với PostgreSQL thử nghiệm.
+- [x] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: aggregate weekly credited time by day activity and project` và bàn giao review.
 
 ### DM14 · Đồng bộ OpenAPI và dịch vụ FE
 
@@ -104,8 +104,8 @@ Kết quả kiểm tra nằm trong `Focus_Be/TASKS/DM09_12_REVIEW.md`. Bốn com
 
 **Hợp đồng** — Đưa ra `listSessionHistory(query) → Promise<SessionHistory>`, `getWeeklyStats(weekStart: string) → Promise<WeeklyStats>`, `saveSessionNotes(id, input) → Promise<SessionNotes>` và bộ lọc mới qua kiểu được sinh. Truyền epoch tài khoản hiện có hoặc hủy phản hồi đã lỗi thời khi đổi người.
 
-- [ ] Viết `preservesZeroAndNull`, `dropsLateAccountResponse`, `sendsQueryBeforePage`. Kiểm tra cả 409, lỗi mạng, ngày thiếu, trạng thái lạ, 0 giây và cursor.
-- [ ] Chạy `.\node_modules\.bin\jest.cmd --runInBand --testPathPatterns="session-history-service|work-items.test|sessions.test|monthly-tree-service"`. Xác nhận đỏ vì chưa có adapter và kiểu mới.
-- [ ] Xác nhận SHA-256 OpenAPI và xử lý phần generated đang sửa dở trước. Chạy `npm run gen:api` trên đúng nguồn. Bỏ tham chiếu commit lỗi thời, không vá tay file sinh. Dùng wrapper và chuẩn hóa lỗi hiện có. Không đưa mẫu vào service.
-- [ ] Chạy lại test, `npm run typecheck`, `.\node_modules\.bin\eslint.cmd src`. So hai lần gen cho kết quả như nhau. Chạy `npm run check:api` sau commit trên bản sạch vì lệnh này ghi lại file rồi so với HEAD. Kiểm chứng một request thật mỗi nhóm với BE đã duyệt.
-- [ ] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: connect typed work context session history and weekly reports` và bàn giao review.
+- [x] Viết `preservesZeroAndNull`, `dropsLateAccountResponse`, `sendsQueryBeforePage`. Kiểm tra cả 409, lỗi mạng, ngày thiếu, trạng thái lạ, 0 giây và cursor.
+- [x] Chạy `.\node_modules\.bin\jest.cmd --runInBand --testPathPatterns="session-history-service|work-items.test|sessions.test|monthly-tree-service"`. Xác nhận đỏ vì chưa có adapter và kiểu mới.
+- [x] Xác nhận SHA-256 OpenAPI và xử lý phần generated đang sửa dở trước. Chạy `npm run gen:api` trên đúng nguồn. Bỏ tham chiếu commit lỗi thời, không vá tay file sinh. Dùng wrapper và chuẩn hóa lỗi hiện có. Không đưa mẫu vào service.
+- [x] Chạy lại test, `npm run typecheck`, `.\node_modules\.bin\eslint.cmd src`. So hai lần gen cho kết quả như nhau. Chạy `npm run check:api` sau commit trên bản sạch vì lệnh này ghi lại file rồi so với HEAD. Kiểm chứng một request thật mỗi nhóm với BE đã duyệt.
+- [x] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: connect typed work context session history and weekly reports` và bàn giao review.
