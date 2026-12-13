@@ -43,6 +43,15 @@ function refreshTokenBackend(): RefreshTokenBackend {
   return Platform.OS === 'web' ? webBackend : nativeBackend;
 }
 
+// Finish a previous account's rotation before deleting it or saving the next login.
+let pendingMutation = Promise.resolve();
+function mutateRefreshToken(operation: () => Promise<void>): Promise<void> {
+  const result = pendingMutation.then(operation);
+  // Surface failures to the caller without blocking subsequent cleanup.
+  pendingMutation = result.catch(() => undefined);
+  return result;
+}
+
 export const tokenStore = {
   getAccessToken(): string | null {
     return accessToken;
@@ -53,14 +62,15 @@ export const tokenStore = {
   clearAccessToken(): void {
     accessToken = null;
   },
-  getRefreshToken(): Promise<string | null> {
+  async getRefreshToken(): Promise<string | null> {
+    await pendingMutation;
     return refreshTokenBackend().read(REFRESH_TOKEN_KEY);
   },
   setRefreshToken(token: string): Promise<void> {
-    return refreshTokenBackend().write(REFRESH_TOKEN_KEY, token);
+    return mutateRefreshToken(() => refreshTokenBackend().write(REFRESH_TOKEN_KEY, token));
   },
   clearRefreshToken(): Promise<void> {
-    return refreshTokenBackend().remove(REFRESH_TOKEN_KEY);
+    return mutateRefreshToken(() => refreshTokenBackend().remove(REFRESH_TOKEN_KEY));
   },
   getSessionEpoch(): number {
     return sessionEpoch;
@@ -68,6 +78,6 @@ export const tokenStore = {
   async clearAll(): Promise<void> {
     accessToken = null;
     sessionEpoch += 1;
-    await refreshTokenBackend().remove(REFRESH_TOKEN_KEY);
+    await tokenStore.clearRefreshToken();
   },
 };

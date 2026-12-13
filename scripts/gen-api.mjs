@@ -1,34 +1,32 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 import openapiTS, { astToString } from 'openapi-typescript';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_DIR, '..');
 
-// Focus_Be commit whose committed contract (contracts/openapi.json) these types
-// were generated from and verified against. Update this when the BE contract
-// moves and the generated file is refreshed.
-const BE_CONTRACT_COMMIT = '9b6744e';
-
 const DEFAULT_SPEC = path.join(REPO_ROOT, '..', 'Focus_Be', 'contracts', 'openapi.json');
 const OUTPUT_FILE = path.join(REPO_ROOT, 'src', 'core', 'api', 'generated', 'schema.d.ts');
 
-const HEADER = `/**
- * GENERATED — không sửa tay; chạy pnpm gen:api
+export async function generate() {
+  const specPath = path.resolve(process.env.OPENAPI_SPEC ?? DEFAULT_SPEC);
+  const source = await readFile(specPath);
+  const hash = createHash('sha256').update(source).digest('hex');
+  const header = `/**
+ * GENERATED — không sửa tay. Chạy npm run gen:api
  *
  * Sinh từ OpenAPI của Focus_Be (contracts/openapi.json) bằng openapi-typescript.
- * BE contract commit: ${BE_CONTRACT_COMMIT}
+ * OpenAPI SHA-256: ${hash}
  */
 
 `;
 
-export async function generate() {
-  const specPath = path.resolve(process.env.OPENAPI_SPEC ?? DEFAULT_SPEC);
-  const ast = await openapiTS(pathToFileURL(specPath), { alphabetize: true });
+  const ast = await openapiTS(source, { alphabetize: true, cwd: path.dirname(specPath) });
   const body = astToString(ast);
-  const contents = (HEADER + body).replace(/\r\n/g, '\n');
+  const contents = (header + body).replace(/\r\n/g, '\n');
   await mkdir(path.dirname(OUTPUT_FILE), { recursive: true });
   await writeFile(OUTPUT_FILE, contents.endsWith('\n') ? contents : `${contents}\n`, 'utf8');
   return { specPath, outputFile: OUTPUT_FILE };

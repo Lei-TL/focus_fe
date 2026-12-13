@@ -8,6 +8,7 @@ import {
   getCurrentFocusSession,
   getFocusSession,
   recordFocusSessionEvents,
+  saveSessionNotes,
   startFocusSession,
 } from '@/services/session-service';
 
@@ -17,6 +18,7 @@ jest.mock('@/core/api/sessions', () => ({
   getSession: jest.fn(),
   getCurrentSession: jest.fn(),
   recordSessionEvents: jest.fn(),
+  saveSessionNotes: jest.fn(),
 }));
 
 const startApi = sessionsApi.startSession as jest.Mock;
@@ -41,6 +43,16 @@ beforeEach(() => {
 });
 
 describe('session-service error mapping', () => {
+  test('a note conflict keeps its 409 and never issues another end request', async () => {
+    const save = jest.mocked(sessionsApi.saveSessionNotes);
+    save.mockRejectedValueOnce(httpError(409));
+    await expect(saveSessionNotes('s1', { quickNote: 'Nháp', version: 0 })).rejects.toMatchObject({
+      code: 'conflict', status: 409,
+    });
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(endApi).not.toHaveBeenCalled();
+  });
+
   test('maps a start 400 to a validation client error', async () => {
     startApi.mockRejectedValue(httpError(400, { error: 'Invalid planned seconds.' }));
 

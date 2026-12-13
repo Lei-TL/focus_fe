@@ -83,6 +83,98 @@ beforeEach(() => {
 });
 
 describe('apiClient refresh lifecycle', () => {
+  test.each([
+    ['get', '/work-items'],
+    ['get', '/sessions'],
+    ['get', '/tree/months/2026-12'],
+    ['delete', '/work-items/w1'],
+  ])('does not advertise an empty JSON body for %s %s', async (method, url) => {
+    apiClient.defaults.adapter = async (config) => response(config, 200, {});
+    const result = await apiClient.request({ method, url });
+    expect(result.config.data).toBeUndefined();
+    expect(result.config.headers.getContentType()).toBeUndefined();
+  });
+
+  test('still sends object payloads as JSON', async () => {
+    apiClient.defaults.adapter = async (config) => response(config, 200, {});
+    const result = await apiClient.put('/sessions/s1/notes', { version: 0, nextAction: null });
+    expect(result.config.headers.getContentType()).toBe('application/json');
+    expect(result.config.data).toBe(JSON.stringify({ version: 0, nextAction: null }));
+  });
+
+  test('does not dispatch a queued work item write with the next account token', async () => {
+    tokenStore.setAccessToken('account-a');
+    const tokens: string[] = [];
+    apiClient.defaults.adapter = async (config) => {
+      tokens.push(authorizationOf(config));
+      return response(config, 201, {});
+    };
+    const write = apiClient.post('/work-items', { title: 'A' });
+    const signOut = tokenStore.clearAll();
+    tokenStore.setAccessToken('account-b');
+    await signOut;
+    await expect(write).rejects.toMatchObject({ code: 'ERR_CANCELED' });
+    expect(tokens).not.toContain('Bearer account-b');
+  });
+
+  test.each([401, 409])('drops a late %i without refreshing or retrying a previous account write', async (status) => {
+    const started = deferred();
+    const pending = deferred();
+    let calls = 0;
+    tokenStore.setAccessToken('account-a');
+    secureStore.getItemAsync.mockResolvedValue('next-refresh');
+    refreshMock.mockResolvedValue(tokenPair());
+    apiClient.defaults.adapter = async (config) => {
+      calls++;
+      started.resolve();
+      await pending.promise;
+      throw failure(status, config);
+    };
+    const write = apiClient.put('/sessions/a/notes', { version: 0, quickNote: 'A' });
+    await started.promise;
+    await tokenStore.clearAll();
+    tokenStore.setAccessToken('account-b');
+    pending.resolve();
+    await expect(write).rejects.toMatchObject({ code: 'ERR_CANCELED' });
+    expect(calls).toBe(1);
+    expect(refreshMock).not.toHaveBeenCalled();
+    expect(tokenStore.getAccessToken()).toBe('account-b');
+  });
+
+  test('an old refresh failure cannot clear the new account or join its refresh', async () => {
+    const started = deferred();
+    const previous = deferred<TokenPair>();
+    const expired = jest.fn();
+    const unsubscribe = subscribeExpired(expired);
+    secureStore.getItemAsync.mockResolvedValue('current-refresh');
+    refreshMock.mockImplementationOnce(() => {
+      started.resolve();
+      return previous.promise;
+    }).mockResolvedValueOnce(tokenPair({ accessToken: 'b-rotated' }));
+    tokenStore.setAccessToken('account-a');
+    apiClient.defaults.adapter = async (config) => {
+      if (authorizationOf(config) === 'Bearer b-rotated') return response(config, 200, 'B');
+      throw failure(401, config);
+    };
+    try {
+      const first = apiClient.get('/sessions');
+      await started.promise;
+      await tokenStore.clearAll();
+      tokenStore.setAccessToken('account-b');
+      const second = apiClient.get('/sessions');
+      const settled = Promise.allSettled([first, second]);
+      previous.reject(failure(401));
+      const [oldResult, currentResult] = await settled;
+      expect(oldResult).toMatchObject({ status: 'rejected', reason: { code: 'ERR_CANCELED' } });
+      expect(currentResult).toMatchObject({ status: 'fulfilled', value: { data: 'B' } });
+      expect(refreshMock).toHaveBeenCalledTimes(2);
+      expect(expired).not.toHaveBeenCalled();
+      expect(tokenStore.getAccessToken()).toBe('b-rotated');
+    } finally {
+      unsubscribe();
+    }
+  });
+
   test('refresh401sAreSerializedAndEachRequestRetriesOnce', async () => {
     let refreshCalls = 0;
     let adapterCalls = 0;
@@ -174,7 +266,7 @@ describe('apiClient refresh lifecycle', () => {
       throw failure(401, config);
     }) as AxiosAdapter;
 
-    await expect(apiClient.get('/protected')).rejects.toBeTruthy();
+    await expect(apiClient.get('/protected')).rejects.toMatchObject({ response: { status: 401 } });
 
     expect(secureStore.deleteItemAsync).toHaveBeenCalledWith('focus.refreshToken');
     expect(listener).toHaveBeenCalledTimes(1);
@@ -241,12 +333,12 @@ describe('apiClient refresh lifecycle', () => {
     const refreshPromise = refreshTokens();
     await writeStarted.promise;
 
-    await tokenStore.clearAll();
+    const logout = tokenStore.clearAll();
     expect(tokenStore.getAccessToken()).toBeNull();
 
     writePending.resolve();
-
     await expect(refreshPromise).rejects.toMatchObject({ kind: 'invalidated' });
+    await logout;
     expect(tokenStore.getAccessToken()).toBeNull();
     expect(secureStore.setItemAsync).toHaveBeenCalledWith('focus.refreshToken', 'refresh-new');
     expect(secureStore.deleteItemAsync).toHaveBeenCalledWith('focus.refreshToken');

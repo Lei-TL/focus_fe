@@ -1,4 +1,4 @@
-import type { components } from '@/core/api/generated/schema';
+import type { components, paths } from '@/core/api/generated/schema';
 
 export type TokenPair = components['schemas']['TokenPair'];
 export type UserProfile = components['schemas']['UserProfile'];
@@ -10,6 +10,9 @@ export type WorkItem = components['schemas']['WorkItemDetail'];
 export type WorkItemDetail = components['schemas']['WorkItemDetail'];
 export type WorkItemDetailWithLinks = components['schemas']['WorkItemDetailWithLinks'];
 export type WorkItemsPage = components['schemas']['PagedResultOfWorkItemDetail'];
+export type WorkItemDevContext = components['schemas']['WorkItemDevContext'];
+export type WorkItemDevContextInput = components['schemas']['WorkItemDevContextInput'];
+export type ListWorkItemsQuery = NonNullable<paths['/work-items']['get']['parameters']['query']>;
 export type CreateWorkItemRequest = components['schemas']['CreateWorkItemRequest'];
 export type UpdateWorkItemRequest = components['schemas']['UpdateWorkItemRequest'];
 export type ChangeStatusRequest = components['schemas']['ChangeStatusRequest'];
@@ -31,3 +34,10 @@ export type EndSessionReason = EndSessionRequest['reason'];
 export type SessionEventInput = components['schemas']['SessionEventInput'];
 export type RecordSessionEventsRequest = components['schemas']['RecordSessionEventsRequest'];
 export type RecordedEvents = components['schemas']['RecordedEvents'];
+
+export type SessionNotes = components['schemas']['SessionNotes'];
+export type SaveSessionNotesRequest = components['schemas']['SaveSessionNotesRequest'];
+export type SessionHistoryQuery = NonNullable<paths['/sessions']['get']['parameters']['query']>;
+export type SessionHistory = components['schemas']['SessionHistoryPage'];
+export type SessionHistoryItem = components['schemas']['SessionHistoryItem'];
+export type WeeklyStats = components['schemas']['WeeklyStats'];

@@ -6,6 +6,10 @@ import type {
   EndedSessionDetail,
   RecordedEvents,
   RecordSessionEventsRequest,
+  SaveSessionNotesRequest,
+  SessionHistory,
+  SessionHistoryQuery,
+  SessionNotes,
   SessionRead,
   SessionDetail,
   SessionEventInput,
@@ -38,6 +42,21 @@ export async function endSession(
 
 export async function getSession(id: string, signal?: AbortSignal): Promise<SessionRead> {
   return request('get', '/sessions/{id}', { pathParams: { id }, signal });
+}
+
+export async function listSessionHistory(
+  query: SessionHistoryQuery = {},
+  signal?: AbortSignal
+): Promise<SessionHistory> {
+  return request('get', '/sessions', { query, signal });
+}
+
+export async function saveSessionNotes(
+  id: string,
+  body: SaveSessionNotesRequest,
+  signal?: AbortSignal
+): Promise<SessionNotes> {
+  return request('put', '/sessions/{id}/notes', { pathParams: { id }, body, signal });
 }
 
 export async function recordSessionEvents(

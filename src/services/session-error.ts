@@ -1,6 +1,6 @@
 import { isAxiosError } from 'axios';
 
-export type SessionAction = 'start' | 'end' | 'current' | 'detail' | 'events';
+export type SessionAction = 'start' | 'end' | 'current' | 'detail' | 'events' | 'notes' | 'history' | 'weekly';
 
 export type SessionErrorCode =
   | 'validation'
@@ -39,6 +39,11 @@ export function isSessionError(error: unknown): error is SessionError {
   return error instanceof SessionClientError;
 }
 
+export function rethrowSessionError(error: unknown, action: SessionAction): never {
+  if (isAbortedSessionRequest(error)) throw error;
+  throw new SessionClientError(toSessionError(error, action));
+}
+
 // 409 /sessions/start has two shapes at the root of the body:
 //   { error: "Work item is not open." }
 //   { error: "An active session already exists.", sessionId: "<guid>" }
@@ -72,10 +77,15 @@ export function toSessionError(error: unknown, action: SessionAction): SessionEr
   }
 
   if (status === 400) {
+    const messages: Partial<Record<SessionAction, string>> = {
+      notes: 'Nội dung ghi chú chưa hợp lệ. Vui lòng kiểm tra lại.',
+      history: 'Bộ lọc hoặc trang lịch sử không hợp lệ. Vui lòng tải lại danh sách.',
+      weekly: 'Vui lòng chọn ngày thứ Hai đầu tuần.',
+    };
     return {
       code: 'validation',
       status,
-      message: 'Thông tin phiên chưa hợp lệ. Vui lòng kiểm tra lại thời lượng.',
+      message: messages[action] ?? 'Thông tin phiên chưa hợp lệ. Vui lòng kiểm tra lại thời lượng.',
     };
   }
 
@@ -99,6 +109,13 @@ export function toSessionError(error: unknown, action: SessionAction): SessionEr
   }
 
   if (status === 409) {
+    if (action === 'notes') {
+      return {
+        code: 'conflict',
+        status,
+        message: 'Phiên, ghi chú hoặc bước tiếp theo đã thay đổi. Vui lòng tải lại trước khi lưu.',
+      };
+    }
     if (action === 'start') {
       const sessionId = readConflictSessionId(error.response.data);
       if (sessionId) {

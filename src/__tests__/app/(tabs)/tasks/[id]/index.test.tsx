@@ -101,6 +101,8 @@ function item(overrides: Partial<WorkItemDetail> = {}): WorkItemDetail {
     status: 'Open',
     userEstimateMinutes: 45,
     closedAt: null,
+    contextVersion: 0,
+    devContext: null,
     createdAt: '2026-10-19T03:00:00.000Z',
     updatedAt: '2026-10-19T03:00:00.000Z',
     ...overrides,

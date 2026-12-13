@@ -5,7 +5,9 @@ import {
   endSession,
   getCurrentSession,
   getSession,
+  listSessionHistory,
   recordSessionEvents,
+  saveSessionNotes,
   startSession,
 } from '@/core/api/sessions';
 
@@ -13,13 +15,14 @@ type Captured = {
   method?: string;
   url?: string;
   data?: unknown;
+  params?: unknown;
 };
 
 let captured: Captured[] = [];
 
 function useAdapter(status: number, data: unknown) {
   apiClient.defaults.adapter = (async (config) => {
-    captured.push({ method: config.method, url: config.url, data: config.data });
+    captured.push({ method: config.method, url: config.url, data: config.data, params: config.params });
     return {
       data,
       status,
@@ -44,6 +47,25 @@ afterEach(() => {
 });
 
 describe('session API transport', () => {
+  test('preserves an opaque cursor with the exact filters on the next page', async () => {
+    const query = {
+      from: '2026-11-30', to: '2026-12-06', workItemId: 'w1',
+      status: 'Completed' as const, cursor: 'next+/= %', pageSize: 1,
+    };
+    useAdapter(200, { items: [], nextCursor: null, unknownDateCount: 1 });
+    await listSessionHistory(query);
+    expect(captured[0]).toMatchObject({ method: 'get', url: '/sessions', params: query });
+  });
+
+  test('saves only supplied note fields, including zero versions and an explicit clear', async () => {
+    const body = { nextAction: null, version: 0, contextVersion: 0 };
+    useAdapter(200, { done: null, quickNote: 'Kept', nextAction: null, version: 1, contextVersion: 1 });
+    await saveSessionNotes('s/1', body);
+    expect(captured).toHaveLength(1);
+    expect(captured[0]).toMatchObject({ method: 'put', url: '/sessions/s%2F1/notes' });
+    expect(bodyOf(captured[0])).toStrictEqual(body);
+  });
+
   test('starts a session with the work item and planned seconds', async () => {
     useAdapter(201, {
       sessionId: 's1',

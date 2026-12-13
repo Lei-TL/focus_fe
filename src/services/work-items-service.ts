@@ -2,6 +2,7 @@ import * as workItemsApi from '@/core/api/work-items';
 import type {
   CreateWorkItemRequest,
   DependencyDetail,
+  ListWorkItemsQuery,
   UpdateWorkItemRequest,
   WorkItemDetail,
   WorkItemDetailWithLinks,
@@ -16,7 +17,7 @@ export const DEPENDENCY_PICKER_PAGE_SIZE = 100;
 export const DEPENDENCY_PICKER_MAX_PAGES = 50;
 export const DEPENDENCY_DETAIL_BATCH_SIZE = 5;
 
-export type WorkItemFilters = {
+export type WorkItemFilters = Pick<ListWorkItemsQuery, 'q' | 'projectName'> & {
   status: WorkItemStatus | null;
   type: WorkItemType | null;
 };
@@ -47,10 +48,9 @@ export async function fetchWorkItemsPage(
 ): Promise<WorkItemsPage> {
   return workItemsApi.listWorkItems(
     {
+      ...filters,
       page,
       pageSize: WORK_ITEMS_PAGE_SIZE,
-      status: filters.status,
-      type: filters.type,
     },
     signal
   );

@@ -43,6 +43,8 @@ function item(id: string, overrides: Partial<WorkItemDetail> = {}): WorkItemDeta
     status: 'Open',
     userEstimateMinutes: null,
     closedAt: null,
+    contextVersion: 0,
+    devContext: null,
     createdAt: '2026-10-19T03:00:00.000Z',
     updatedAt: '2026-10-19T03:00:00.000Z',
     ...overrides,
@@ -70,6 +72,14 @@ describe('mergeWorkItems', () => {
 });
 
 describe('fetchWorkItemsPage', () => {
+  test('sendsQueryBeforePage', async () => {
+    const filters = { status: 'Open' as const, type: 'Coding' as const, q: 'FOC-125', projectName: 'Focus_BE' };
+    const response = page([item('w2')], 1, 1);
+    listWorkItemsMock.mockResolvedValue(response);
+    await expect(fetchWorkItemsPage(1, filters)).resolves.toEqual(response);
+    expect(listWorkItemsMock).toHaveBeenCalledWith({ ...filters, page: 1, pageSize: 20 }, undefined);
+  });
+
   test('passes pagination and AND filters to the API', async () => {
     listWorkItemsMock.mockResolvedValue(page([item('a')], 2, 5));
 

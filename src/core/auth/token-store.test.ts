@@ -29,6 +29,29 @@ describe('tokenStore', () => {
     expect(secureStore.setItemAsync).not.toHaveBeenCalled();
   });
 
+  test('orders a delayed rotation, logout and new account write without losing the new token', async () => {
+    const events: string[] = [];
+    let release!: () => void;
+    let started!: () => void;
+    const hold = new Promise<void>((resolve) => { release = resolve; });
+    const pending = new Promise<void>((resolve) => { started = resolve; });
+    secureStore.setItemAsync.mockImplementationOnce(async () => {
+      started();
+      await hold;
+      events.push('old');
+    }).mockImplementationOnce(async () => { events.push('new'); });
+    secureStore.deleteItemAsync.mockImplementationOnce(async () => { events.push('remove'); });
+    const oldRotation = tokenStore.setRefreshToken('old');
+    await pending;
+    const epoch = tokenStore.getSessionEpoch();
+    const logout = tokenStore.clearAll();
+    expect(tokenStore.getSessionEpoch()).toBe(epoch + 1);
+    const nextLogin = tokenStore.setRefreshToken('new');
+    release();
+    await Promise.all([oldRotation, logout, nextLogin]);
+    expect(events).toEqual(['old', 'remove', 'new']);
+  });
+
   test('tokenStore_readsAndWritesRefreshTokenThroughSecureStore', async () => {
     secureStore.getItemAsync.mockResolvedValue('refresh-1');
     await expect(tokenStore.getRefreshToken()).resolves.toBe('refresh-1');

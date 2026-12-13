@@ -53,6 +53,21 @@ afterEach(() => {
 });
 
 describe('work item API transport', () => {
+  test('keeps development context on create and sends only selected fields on update', async () => {
+    const base = { title: 'Sửa lỗi', type: 'Coding' as const, complexity: 'S' as const };
+    const devContext = {
+      projectName: 'Focus', issueKey: 'FOC-125', branchName: 'fix/125',
+      filePath: 'src/Api.cs', nextAction: 'Kiểm thử',
+    };
+    useAdapter(201, { ...base, devContext, contextVersion: 0 });
+    const result = await createWorkItem({ ...base, devContext });
+    expect(result.devContext).toEqual(devContext);
+    const edit = { ...base, contextVersion: result.contextVersion, devContext: { nextAction: null } };
+    await updateWorkItem('w1', edit);
+    expect(bodyOf(captured[0])).toStrictEqual({ ...base, devContext });
+    expect(bodyOf(captured[1])).toStrictEqual({ ...base, contextVersion: 0, devContext: { nextAction: null } });
+  });
+
   test('lists work items with query filters', async () => {
     useAdapter(200, { items: [], page: 1, pageSize: 20, totalCount: 0 });
 

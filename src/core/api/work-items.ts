@@ -4,20 +4,15 @@ import type {
   ChangeStatusRequest,
   CreateWorkItemRequest,
   DependencyDetail,
+  ListWorkItemsQuery,
   UpdateWorkItemRequest,
   WorkItemDetail,
   WorkItemDetailWithLinks,
   WorkItemStatus,
-  WorkItemType,
   WorkItemsPage,
 } from '@/core/api/types';
 
-export type ListWorkItemsQuery = {
-  status?: WorkItemStatus | null;
-  type?: WorkItemType | null;
-  page?: number;
-  pageSize?: number;
-};
+export type { ListWorkItemsQuery };
 
 export async function listWorkItems(
   query: ListWorkItemsQuery,

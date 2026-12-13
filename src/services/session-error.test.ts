@@ -19,6 +19,13 @@ function httpError(status: number, data?: unknown): AxiosError {
 }
 
 describe('toSessionError', () => {
+  test('note validation and conflicts refer to note changes', () => {
+    expect(toSessionError(httpError(400), 'notes').message).toContain('ghi chú');
+    expect(toSessionError(httpError(409), 'notes')).toMatchObject({
+      code: 'conflict', status: 409, message: expect.stringMatching(/ghi chú/i),
+    });
+  });
+
   test('maps 400 to validation', () => {
     expect(toSessionError(httpError(400, {}), 'start')).toMatchObject({
       code: 'validation',

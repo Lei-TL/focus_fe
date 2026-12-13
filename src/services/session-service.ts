@@ -4,23 +4,13 @@ import type {
   EndSessionReason,
   EndedSessionDetail,
   RecordedEvents,
+  SaveSessionNotesRequest,
   SessionDetail,
   SessionEventInput,
+  SessionNotes,
   SessionRead,
 } from '@/core/api/types';
-import {
-  isAbortedSessionRequest,
-  SessionClientError,
-  toSessionError,
-  type SessionAction,
-} from '@/services/session-error';
-
-function rethrowMapped(error: unknown, action: SessionAction): never {
-  if (isAbortedSessionRequest(error)) {
-    throw error;
-  }
-  throw new SessionClientError(toSessionError(error, action));
-}
+import { rethrowSessionError } from '@/services/session-error';
 
 export async function startFocusSession(
   workItemId: string,
@@ -30,7 +20,7 @@ export async function startFocusSession(
   try {
     return await sessionsApi.startSession(workItemId, plannedSeconds, signal);
   } catch (error) {
-    rethrowMapped(error, 'start');
+    rethrowSessionError(error, 'start');
   }
 }
 
@@ -42,7 +32,7 @@ export async function endFocusSession(
   try {
     return await sessionsApi.endSession(sessionId, reason, signal);
   } catch (error) {
-    rethrowMapped(error, 'end');
+    rethrowSessionError(error, 'end');
   }
 }
 
@@ -53,7 +43,19 @@ export async function getFocusSession(
   try {
     return await sessionsApi.getSession(sessionId, signal);
   } catch (error) {
-    rethrowMapped(error, 'detail');
+    rethrowSessionError(error, 'detail');
+  }
+}
+
+export async function saveSessionNotes(
+  id: string,
+  input: SaveSessionNotesRequest,
+  signal?: AbortSignal
+): Promise<SessionNotes> {
+  try {
+    return await sessionsApi.saveSessionNotes(id, input, signal);
+  } catch (error) {
+    rethrowSessionError(error, 'notes');
   }
 }
 
@@ -65,7 +67,7 @@ export async function recordFocusSessionEvents(
   try {
     return await sessionsApi.recordSessionEvents(sessionId, events, signal);
   } catch (error) {
-    rethrowMapped(error, 'events');
+    rethrowSessionError(error, 'events');
   }
 }
 
@@ -75,6 +77,6 @@ export async function getCurrentFocusSession(
   try {
     return await sessionsApi.getCurrentSession(signal);
   } catch (error) {
-    rethrowMapped(error, 'current');
+    rethrowSessionError(error, 'current');
   }
 }
