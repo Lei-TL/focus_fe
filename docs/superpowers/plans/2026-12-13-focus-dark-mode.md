@@ -1,6 +1,6 @@
 # Focus Dark Mode · Implementation Plan
 
-> **For agentic workers** — Khi anh giao triển khai, dùng `subagent-driven-development` theo từng task và quy trình review của dự án. Đánh dấu `- [ ]` theo bằng chứng. Tài liệu này đang chờ duyệt.
+> **For agentic workers** — Khi anh giao triển khai, dùng `subagent-driven-development` theo từng task và quy trình review của dự án. Đánh dấu `- [ ]` theo bằng chứng. Kế hoạch và ba phương án A, B, C đã được duyệt. Đợt đầu gồm DM01–04.
 
 **Goal** — Đưa 27 khung đã duyệt vào ứng dụng để một lập trình viên có thể tiếp tục đúng việc, tập trung, ghi lại bước kế tiếp và thấy cây tháng thay đổi theo phiên thật.
 
@@ -8,7 +8,7 @@
 
 **Tech Stack** — Expo SDK 58, React Native 0.88, TypeScript, Skia 2.14, SVG, Jest, .NET 10, FastEndpoints, EF Core, PostgreSQL.
 
-**Spec** — [Thiết kế đã duyệt và bản đồ 27 khung](../../design/FOCUS_DARK_MODE.md) · 13/12/2026 · **Kế hoạch đề xuất, chưa code**.
+**Spec** — [Thiết kế đã duyệt và bản đồ 27 khung](../../design/FOCUS_DARK_MODE.md) · 13/12/2026 · **Đã duyệt. Mốc 1 đã qua kiểm tra trên Expo Web**.
 
 ## Năm mốc, 25 task và 27 khung cần đối chiếu
 
@@ -20,19 +20,19 @@
 | 4 · Trở lại đúng việc | Tạo việc đầu, tìm và sửa, bắt đầu từ Workspace, ghi nhanh, kết thúc, xem kết quả và quay lại đúng bước sau khi mở lại app. Thử cả mất mạng và hủy. | [DM15–20](focus-dark/03-workflow.md) |
 | 5 · Xem lại tiến độ | Chạm lá đang lay, xem phiên, về đúng tháng, đối chiếu lịch sử và thống kê tuần. Nghiệm thu 9 bảng trên web và thiết bị. | [DM21–25](focus-dark/04-garden-review.md) |
 
-**Đề xuất bắt đầu bằng DM01–04.** Mốc đầu kiểm chứng rủi ro lớn nhất là khoảng cách giữa tranh và cây chạy thật. Nếu cảnh, dáng lá hoặc kích thước đồng hồ lệch mẫu thì sửa tại đây trước khi nhân sang màn khác. Chưa cần thêm API để kiểm tra mốc này.
+**Mốc 1 · 13/12/2026.** Đã so 03B và 05A trong app với tranh. Năm dáng có cùng seed, cùng tháng và dùng dữ liệu mẫu. Kiểm tra độc lập đạt trên web sau khi xử lý hai lỗi về lá tạm. Còn kiểm tra thiết bị thật và khả năng dựng lại chỉ từ Git. Các thay đổi có trước mốc 1 được giữ riêng. Xem [kết quả trên từng task](focus-dark/01-foundation.md).
 
-## Phạm vi xin duyệt cùng kế hoạch
+## Phạm vi đã duyệt cùng kế hoạch
 
-Dark Mode chủ đạo, hướng chăm cây cho lập trình viên và bộ tranh đã được duyệt. Ba mục dưới đây là lựa chọn về cách vận hành và lưu dữ liệu, chưa phải hợp đồng đã chốt.
+Anh đã duyệt cả ba phương án. Các thay đổi hợp đồng được thực hiện ở các task dữ liệu tương ứng.
 
-| Mục | Phương án đề xuất | Ảnh hưởng nếu để sau |
+| Mục | Phương án đã duyệt | Ảnh hưởng nếu để sau |
 |---|---|---|
-| A · Đồng hồ và tùy chọn | Hiển thị thời gian đã trôi qua như bản phác, vẫn giữ mục tiêu, nhắc giờ và thời gian vượt. Chạm “Tiếp tục · 50 phút” bắt đầu ngay nếu có việc mở hợp lệ. Tối mặc định, Theo hệ thống tùy chọn. Thời lượng, gió và giảm chuyển động lưu theo tài khoản trên thiết bị. Múi giờ đọc từ hồ sơ. | Giữ cách đếm ngược và cài đặt hiện tại đến khi chốt. Đổi múi giờ hoặc đồng bộ tùy chọn giữa thiết bị sẽ cần hợp đồng riêng. |
+| A · Đồng hồ và tùy chọn | Hiển thị thời gian đã trôi qua như bản phác, vẫn giữ mục tiêu, nhắc giờ và thời gian vượt. Chạm “Tiếp tục · 50 phút” bắt đầu ngay nếu có việc mở hợp lệ. Tối mặc định, Theo hệ thống tùy chọn. Thời lượng, gió và giảm chuyển động lưu theo tài khoản trên thiết bị. Múi giờ đọc từ hồ sơ. | Giữ cách đếm ngược đến DM08 và cài đặt hiện tại đến DM05. Đổi múi giờ hoặc đồng bộ tùy chọn giữa thiết bị sẽ cần hợp đồng riêng. |
 | B · Ngữ cảnh dev và bàn giao | Nhập tay dự án, mã issue, nhánh, tệp và bước tiếp theo. Lưu ghi chú theo phiên ở BE, cho phép thử lại riêng. Nháp chưa gửi giữ trong bộ nhớ theo tài khoản và phiên. Không kết nối Git, IDE hay đọc mã nguồn. | App vẫn chạy phiên với dữ liệu hiện có. Thiếu tìm theo mã, lưu bước làm tiếp và khôi phục ghi chú trên thiết bị khác. Nháp chưa lưu có thể mất khi đóng hẳn ứng dụng. |
 | C · Lịch sử và thời gian được tính | Bổ sung ngày chấm và trạng thái lá vào kết quả, giờ vào tra cứu tháng, nguồn lịch sử có phân trang và tổng hợp tuần tại BE. Chụp tên dự án khi chấm. Thông báo chạm trần cần bằng chứng từ BE. | Vẫn có cây tháng và chi tiết từng phiên. Chưa nghiệm thu được thống kê, lý do chạm trần và luồng tìm lại phiên toàn tài khoản. |
 
-Duyệt hình ảnh không tự cấp quyền sửa API hay chạy migration. Nếu chỉ giao phần giao diện trước, ưu tiên DM01–08 và phần tương tác độc lập trong DM21. Chưa đưa màn dùng dữ liệu giả vào bản phát hành, chưa đánh dấu các khung thiếu nguồn là đạt.
+Đợt DM01–04 chỉ đổi FE. Không thay đổi API, migration hoặc công thức M4. Máy chủ dữ liệu mẫu chỉ phục vụ việc đối chiếu tại máy phát triển.
 
 ## Điểm xuất phát đã đối chiếu
 

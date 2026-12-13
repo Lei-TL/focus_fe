@@ -1,6 +1,6 @@
 # Focus · Thiết kế Dark Mode cho lập trình viên
 
-**13/12/2026 · Anh đã duyệt hình ảnh và chọn Dark Mode làm giao diện chủ đạo.** [Kế hoạch và phân việc](../superpowers/plans/2026-12-13-focus-dark-mode.md) đang chờ duyệt. Các tên đường dẫn, cách lưu dữ liệu và thay đổi API dưới đây là đề xuất triển khai.
+**13/12/2026 · Anh đã duyệt hình ảnh và chọn Dark Mode làm giao diện chủ đạo.** [Kế hoạch và phân việc](../superpowers/plans/2026-12-13-focus-dark-mode.md) cùng các phương án A, B, C đã được duyệt. Đợt DM01–04 tập trung vào nền tối và đối chiếu cây trên Expo Web. Đường dẫn, lưu dữ liệu và hợp đồng API được cập nhật theo từng task.
 
 ## Trải nghiệm cần giữ
 

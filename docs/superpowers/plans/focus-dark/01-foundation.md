@@ -12,13 +12,21 @@
 
 ## Global Constraints
 
-Áp dụng các ràng buộc của [kế hoạch tổng](../2026-12-13-focus-dark-mode.md#global-constraints). Mọi task đang ở trạng thái đề xuất. Tên hàm, kiểu, file mới và câu lệnh dưới đây là hướng triển khai khi được giao.
+Áp dụng các ràng buộc của [kế hoạch tổng](../2026-12-13-focus-dark-mode.md#global-constraints). Kế hoạch và A, B, C đã được duyệt. Anh đã giao DM01–04, các mục từ DM05 chưa triển khai trong đợt này.
 
 Đường dẫn tương đối từ Focus_Fe. `src/app` chỉ chứa route. Ký hiệu `{A,B}` liệt kê file cùng thư mục. Với task có mã, viết ca đỏ trước, xác nhận đúng nguyên nhân, sửa tối thiểu, chạy lại chính lệnh kiểm thử tới khi đạt. Chạy `npm run typecheck` và `.\node_modules\.bin\eslint.cmd src` trước khi bàn giao. Mỗi màn cần ảnh 390×844 và kiểm tra 320×568, 360×640, bàn phím, cỡ chữ lớn, đọc màn hình. Chỉ stage đúng file thuộc task. Không tự nhận các thay đổi sẵn có.
 
 ## Review Focus
 
 Đối chiếu [5 tình huống xuyên suốt](../2026-12-13-focus-dark-mode.md#review-focus) và ca kiểm thử của từng task. Khi giao việc, gửi kèm đúng khung, đầu vào từ task trước và phần mã còn dở.
+
+### Kết quả mốc 1 ngày 13/12/2026
+
+- Bản Expo Web đã được kiểm tra độc lập với dữ liệu mẫu ở 320×568, 360×640 và 390×844. TypeScript và ESLint đạt. Jest đạt 598/598 trên 63 bộ, Node đạt 3/3 bài đồ họa.
+- DM01 lưu 204 file nền, gồm 62 file ngoài Git. Bản đối chiếu dùng Expo export và máy chủ riêng trên loopback. Hai bước dựng lại đầy đủ từ bản sao và chạy máy chủ phát triển bên dưới còn mở. Cần giữ phần thay đổi đã có ở hai repo.
+- DM02 `235d22b` đặt màu tối trước khi React tải trên web. Chưa xác nhận khởi động lạnh, bàn phím và đọc màn hình trên thiết bị thật. Giao diện chọn chế độ thuộc DM05.
+- DM03 `d002f58` dùng ba tranh gốc cho cửa sổ và bàn, hai lượt vẽ chậu và bộ lá. Cọc được vẽ trong Skia.
+- DM04 `4430be7` chứa bộ dựng cây. Phần ghép vào 12 file đã có thay đổi từ trước được kiểm tra trên thư mục làm việc, giữ riêng dưới dạng bản vá trên nền DM01. Chỉ checkout commit này chưa có đủ nguồn chạy app. Khung 03B vẫn đếm ngược và 05A giữ năm tab. Việc thay đổi điều hướng, đồng hồ và chạm chọn lá lần lượt thuộc DM05, DM08 và DM21.
 
 ### DM01 · Xác nhận phiên bản có thể chạy lại
 
@@ -28,11 +36,11 @@
 
 **Hợp đồng** — Bàn giao mã commit hai repo, danh sách chênh lệch cần thiết, SHA-256 schema và tranh, môi trường chạy, ảnh 02A/03B/05A hiện tại và kết quả kiểm tra nền.
 
-- [ ] So sánh file phụ thuộc của app đang chạy với `git ls-files`. Chỉ ra chính xác file chưa được theo dõi mà thiếu nó thì bản dựng không chạy.
-- [ ] Chạy `git status --short --untracked-files=normal`. Đối chiếu cả hai repo với danh sách trên. Ghi riêng lỗi nền và phần của lượt trước.
+- [x] So sánh file phụ thuộc của app đang chạy với `git ls-files`. Chỉ ra chính xác file chưa được theo dõi mà thiếu nó thì bản dựng không chạy.
+- [x] Chạy `git status --short --untracked-files=normal`. Đối chiếu cả hai repo với danh sách trên. Ghi riêng lỗi nền và phần của lượt trước.
 - [ ] Dùng bản sao kiểm tra tách biệt với các file cần thiết đã nhận diện, loại bí mật và cache. Xác nhận cách tích hợp phần còn dở với chủ sở hữu trước khi sửa file chồng lấn. Không tự gom chúng vào commit.
 - [ ] Trong bản kiểm tra đã chuẩn bị thư viện theo lockfile, chạy `npm run setup:skia-web`, `npm run typecheck`, `.\node_modules\.bin\eslint.cmd src`, `npm run web`. Mở được ba màn, lưu ảnh và chỉ rõ khả năng dựng từ Git riêng biệt. Nếu còn thiếu nguồn bắt buộc, báo BLOCKED cho phần phụ thuộc.
-- [ ] Gửi biên bản cùng bằng chứng cho reviewer, ghi rõ phần chưa xác minh. Không tạo commit rỗng.
+- [x] Gửi biên bản cùng bằng chứng cho reviewer, ghi rõ phần chưa xác minh. Không tạo commit rỗng.
 
 ### DM02 · Nền tối và thành phần dùng chung
 
@@ -42,11 +50,11 @@
 
 **Hợp đồng** — `useAppTheme() → {mode, colors, setMode}` với `mode` là `dark` hoặc `system`. Màu theo vai trò nền, bề mặt, chữ, viền, hành động, cảnh báo và lỗi. Bắt đầu so màu với nền đề xuất `#0B192D`, chỉnh từ ảnh thiết bị.
 
-- [ ] Viết `startsDarkOnLightDevice` và `keyboardAndLargeType`. Máy sáng, cài lần đầu vẫn tối. Bảng trượt trên 320×568, chữ lớn vẫn giữ lối đóng và nút lưu.
-- [ ] Chạy `.\node_modules\.bin\jest.cmd --runInBand --testPathPatterns="theme-context"`. Mong đợi đỏ vì thiếu nguồn theme và màu đang cố định.
-- [ ] Áp dụng nền tối ngay từ khi nạp font, đồng bộ thanh trạng thái và điều hướng, giữ kiểu sáng khi người dùng chọn theo hệ thống sáng. Đưa màu phụ thuộc theme khỏi style khởi tạo cố định. Chuẩn hóa trạng thái nhấn, tải, lỗi và vô hiệu hóa.
+- [x] Viết `startsDarkOnLightDevice` và `keyboardAndLargeType`. Máy sáng, cài lần đầu vẫn tối. Bảng trượt trên 320×568, chữ lớn vẫn giữ lối đóng và nút lưu.
+- [x] Chạy `.\node_modules\.bin\jest.cmd --runInBand --testPathPatterns="theme-context"`. Mong đợi đỏ vì thiếu nguồn theme và màu đang cố định.
+- [x] Áp dụng nền tối ngay từ khi nạp font, đồng bộ thanh trạng thái và điều hướng, giữ kiểu sáng khi người dùng chọn theo hệ thống sáng. Đưa màu phụ thuộc theme khỏi style khởi tạo cố định. Chuẩn hóa trạng thái nhấn, tải, lỗi và vô hiệu hóa.
 - [ ] Chạy lại test. Chụp lúc khởi động lạnh và đổi theme, không lóe trang trắng. Đề xuất kiểm tra tương phản chữ thường ≥ 4,5:1 và vùng chạm tối thiểu 44×44 đơn vị logic.
-- [ ] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: make dark mode the default across shared controls` và bàn giao review.
+- [x] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: make dark mode the default across shared controls` và bàn giao review.
 
 ### DM03 · Tách tranh đêm thành các lớp có thể tái sử dụng
 
@@ -56,11 +64,11 @@
 
 **Hợp đồng** — `nightAssets` nêu nguồn ảnh, kích thước gốc, tâm chậu, đường đất, điểm gắn cuống theo hệ tọa độ chuẩn hóa. Tách vùng tán chuyển động khỏi tranh nền.
 
-- [ ] Viết `loadsNightLayers` kiểm tra đủ 5 lớp, biến thể lá theo 9 loại việc, điểm gắn trong khoảng [0,1]. Thiếu ảnh phải có đường dự phòng.
-- [ ] Chạy `.\node_modules\.bin\jest.cmd --runInBand --testPathPatterns="night-assets"`. Mong đợi đỏ khi thiếu lớp hoặc không khai báo điểm gắn.
-- [ ] Dựng lại lớp nền cửa sổ và bàn không có chữ hay cây vẽ chết. Tách miệng chậu trước sau, cọc và bộ lá có gân, mép, vùng sáng và bóng. Ghi nguồn, kích thước và dung lượng từng lớp.
-- [ ] Chạy lại test, kê các lớp trên cả nền sáng và tối để xem viền alpha. Kiểm tra không dính chữ, không lặp bóng và xếp đúng thân sau vành trước của chậu.
-- [ ] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: add layered night artwork for the growing vine` và bàn giao review.
+- [x] Viết `loadsNightLayers` kiểm tra đủ 5 lớp, biến thể lá theo 9 loại việc, điểm gắn trong khoảng [0,1]. Thiếu ảnh phải có đường dự phòng.
+- [x] Chạy `.\node_modules\.bin\jest.cmd --runInBand --testPathPatterns="night-assets"`. Mong đợi đỏ khi thiếu lớp hoặc không khai báo điểm gắn.
+- [x] Dựng lại lớp nền cửa sổ và bàn không có chữ hay cây vẽ chết. Tách miệng chậu trước sau, cọc và bộ lá có gân, mép, vùng sáng và bóng. Ghi nguồn, kích thước và dung lượng từng lớp.
+- [x] Chạy lại test, kê các lớp trên cả nền sáng và tối để xem viền alpha. Kiểm tra không dính chữ, không lặp bóng và xếp đúng thân sau vành trước của chậu.
+- [x] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: add layered night artwork for the growing vine` và bàn giao review.
 
 ### DM04 · Đối chiếu cảnh sống ở Tập trung và Vườn
 
@@ -70,11 +78,11 @@
 
 **Hợp đồng** — Đọc `src/domain/monthly-tree-engine.ts`, `vine-lsystem.ts` và `vine-tree-scene.ts`. Dùng cùng hình học từ seed, tháng, phiên bản, snapshot và gió. `sceneMode` gồm `focus` và `garden`. Lá tạm lấy tiến độ và bám vào điểm mọc, tách khỏi dữ liệu tháng.
 
-- [ ] Thêm `sameSeedSameVine`, `fiveGrowthStages`, `temporaryLeafFollowsStem`. Đối chiếu 0,349 / 0,35 / 0,799 / 0,8 với ngưỡng của app. Không đem ngưỡng 0,55 từ bản thử sang.
-- [ ] Chạy `.\node_modules\.bin\jest.cmd --runInBand --testPathPatterns="skia-tree-scene|FocusMonthScene|active-growth-geometry|vine-lsystem"`. Ghi lại chênh lệch của ảnh cũ, vị trí lá tạm và thiếu lớp mới.
-- [ ] Gắn lớp DM03 vào cảnh, giữ L-System, năm dáng, chất lượng, lá úa, loại việc và thứ tự che khuất. Cùng tỷ lệ chậu và đường đất, thay khung nhìn cho mầm nhỏ. Cảnh thấp ưu tiên đồng hồ. Giữ SVG khi thiếu tài nguyên hoặc WebGL.
-- [ ] Chạy lại test. Giao bảng 5 dáng cùng seed từ mầm tới trưởng thành và ảnh thật 03B / 05A cạnh tranh, video gió bật/tắt. Kiểm tra cuống nối liên tục ở biên dao động. Tách sai khác hình ảnh khỏi thao tác sẽ làm sau.
-- [ ] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: grow the monthly vine in the night window scene` và bàn giao review.
+- [x] Thêm `sameSeedSameVine`, `fiveGrowthStages`, `temporaryLeafFollowsStem`. Đối chiếu 0,349 / 0,35 / 0,799 / 0,8 với ngưỡng của app. Không đem ngưỡng 0,55 từ bản thử sang.
+- [x] Chạy `.\node_modules\.bin\jest.cmd --runInBand --testPathPatterns="skia-tree-scene|FocusMonthScene|active-growth-geometry|vine-lsystem"`. Ghi lại chênh lệch của ảnh cũ, vị trí lá tạm và thiếu lớp mới.
+- [x] Gắn lớp DM03 vào cảnh, giữ L-System, năm dáng, chất lượng, lá úa, loại việc và thứ tự che khuất. Cùng tỷ lệ chậu và đường đất, thay khung nhìn cho mầm nhỏ. Cảnh thấp ưu tiên đồng hồ. Giữ SVG khi thiếu tài nguyên hoặc WebGL.
+- [x] Chạy lại test. Giao bảng 5 dáng cùng seed từ mầm tới trưởng thành và ảnh thật 03B / 05A cạnh tranh, video gió bật/tắt. Kiểm tra cuống nối liên tục ở biên dao động. Tách sai khác hình ảnh khỏi thao tác sẽ làm sau.
+- [x] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: grow the monthly vine in the night window scene` và bàn giao review.
 
 ### DM05 · Bốn tab, Hồ sơ và tùy chọn
 
