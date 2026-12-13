@@ -12,7 +12,8 @@ import {
 
 import type { IoniconName } from '@/components/ui/icons';
 import { PressableScale } from '@/components/ui/PressableScale';
-import { colors, fonts, radius, spacing, text } from '@/theme/tokens';
+import { useAppTheme } from '@/theme/theme-context';
+import { darkColors, fonts, radius, spacing, text } from '@/theme/tokens';
 
 export type TextFieldTrailingAction = {
   icon: IoniconName;
@@ -46,30 +47,36 @@ export function TextField({
   onBlur,
   ...rest
 }: Props) {
+  const { colors } = useAppTheme();
   const [focused, setFocused] = useState(false);
   const hasError = Boolean(error);
 
   return (
     <View style={[styles.field, containerStyle]}>
-      {label ? <Text style={styles.label}>{label}</Text> : null}
+      {label ? <Text style={[styles.label, { color: colors.text }]}>{label}</Text> : null}
       <View
         style={[
           styles.inputShell,
           multiline ? styles.inputShellMultiline : null,
-          focused && !hasError ? styles.focused : null,
-          hasError ? styles.invalid : null,
+          {
+            borderColor: hasError ? colors.danger : focused ? colors.primary : colors.border,
+            backgroundColor: hasError ? colors.dangerSoft : colors.surface,
+          },
           !editable ? styles.disabled : null,
         ]}
       >
         {icon ? (
           <Ionicons
-            color={focused ? colors.primary : colors.muted}
+            color={hasError ? colors.danger : focused ? colors.primary : colors.muted}
             name={icon}
             size={18}
             style={styles.icon}
           />
         ) : null}
         <TextInput
+          accessibilityLabel={label}
+          keyboardAppearance={colors === darkColors ? 'dark' : 'light'}
+          selectionColor={colors.primary}
           {...rest}
           editable={editable}
           multiline={multiline}
@@ -84,6 +91,7 @@ export function TextField({
           placeholderTextColor={colors.muted}
           style={[
             styles.input,
+            { color: colors.text },
             icon ? styles.inputWithIcon : null,
             trailingAction ? styles.inputWithTrailing : null,
             multiline ? styles.multiline : null,
@@ -105,11 +113,11 @@ export function TextField({
         ) : null}
       </View>
       {error ? (
-        <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={styles.error}>
+        <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>
           {error}
         </Text>
       ) : hint ? (
-        <Text style={styles.hint}>{hint}</Text>
+        <Text style={[styles.hint, { color: colors.muted }]}>{hint}</Text>
       ) : null}
     </View>
   );
@@ -125,22 +133,12 @@ const styles = StyleSheet.create({
   inputShell: {
     minHeight: 52,
     borderWidth: 1,
-    borderColor: colors.border,
     borderRadius: radius.md,
-    backgroundColor: colors.surface,
     justifyContent: 'center',
   },
   inputShellMultiline: {
     minHeight: 112,
     justifyContent: 'flex-start',
-  },
-  focused: {
-    borderColor: colors.primary,
-    backgroundColor: '#FCFAF4',
-  },
-  invalid: {
-    borderColor: colors.danger,
-    backgroundColor: '#FFFBF9',
   },
   disabled: {
     opacity: 0.6,
@@ -155,7 +153,6 @@ const styles = StyleSheet.create({
     minHeight: 50,
     paddingHorizontal: spacing.md,
     paddingVertical: 14,
-    color: colors.text,
     fontFamily: fonts.regular,
     fontSize: 15,
     lineHeight: 22,
@@ -182,7 +179,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   error: {
-    color: colors.danger,
     fontFamily: fonts.medium,
     fontSize: 13,
     lineHeight: 18,

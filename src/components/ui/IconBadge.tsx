@@ -2,7 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import type { IoniconName } from '@/components/ui/icons';
-import { colors, radius } from '@/theme/tokens';
+import { useAppTheme } from '@/theme/theme-context';
+import { radius } from '@/theme/tokens';
 
 export type IconBadgeTone =
   | 'primary'
@@ -23,18 +24,6 @@ type Props = {
   style?: StyleProp<ViewStyle>;
 };
 
-const TONES: Record<IconBadgeTone, { background: string; color: string }> = {
-  primary: { background: colors.primary, color: colors.white },
-  primarySoft: { background: colors.primarySoft, color: colors.primaryDeep },
-  accent: { background: colors.accent, color: colors.white },
-  accentSoft: { background: colors.accentSoft, color: colors.accentText },
-  moss: { background: '#E7EEDA', color: '#4F6B40' },
-  sky: { background: colors.skySoft, color: '#4F7771' },
-  surface: { background: colors.surface, color: colors.primary },
-  muted: { background: colors.surfaceMuted, color: colors.muted },
-  light: { background: 'rgba(255, 253, 248, 0.18)', color: colors.white },
-};
-
 export function IconBadge({
   name,
   tone = 'primarySoft',
@@ -42,7 +31,18 @@ export function IconBadge({
   iconSize = 20,
   style,
 }: Props) {
-  const palette = TONES[tone];
+  const { colors } = useAppTheme();
+  const palette = {
+    primary: { background: colors.action, color: colors.white },
+    primarySoft: { background: colors.primarySoft, color: colors.primaryDeep },
+    accent: { background: colors.accentSoft, color: colors.accentText },
+    accentSoft: { background: colors.accentSoft, color: colors.accentText },
+    moss: { background: colors.accentSoft, color: colors.accentText },
+    sky: { background: colors.skySoft, color: colors.primaryDeep },
+    surface: { background: colors.surface, color: colors.primary },
+    muted: { background: colors.surfaceMuted, color: colors.muted },
+    light: { background: 'rgba(255, 253, 248, 0.18)', color: colors.white },
+  }[tone];
   return (
     <View
       style={[

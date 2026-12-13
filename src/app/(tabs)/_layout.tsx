@@ -5,7 +5,8 @@ import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { IoniconName } from '@/components/ui/icons';
-import { colors, fonts, radius, shadows } from '@/theme/tokens';
+import { useAppTheme } from '@/theme/theme-context';
+import { fonts, radius } from '@/theme/tokens';
 
 type TabIconProps = {
   focused: boolean;
@@ -15,8 +16,9 @@ type TabIconProps = {
 };
 
 function TabIcon({ focused, color, outline, filled }: TabIconProps) {
+  const { colors } = useAppTheme();
   return (
-    <View style={[styles.iconWrap, focused ? styles.iconWrapActive : null]}>
+    <View style={[styles.iconWrap, focused && { backgroundColor: colors.primarySoft }]}>
       <Ionicons
         color={color as string}
         name={focused ? filled : outline}
@@ -27,23 +29,23 @@ function TabIcon({ focused, color, outline, filled }: TabIconProps) {
 }
 
 export default function TabLayout() {
+  const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
 
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.primaryDeep,
+        tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.muted,
         tabBarHideOnKeyboard: true,
         tabBarStyle: {
           height: 62 + insets.bottom,
           paddingTop: 6,
           paddingBottom: insets.bottom,
-          backgroundColor: colors.surface,
+          backgroundColor: colors.background,
           borderTopWidth: 1,
           borderTopColor: colors.border,
-          ...shadows.tabBar,
         },
         tabBarLabelStyle: styles.label,
       }}
@@ -109,9 +111,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  iconWrapActive: {
-    backgroundColor: colors.primarySoft,
   },
   label: {
     fontFamily: fonts.bold,

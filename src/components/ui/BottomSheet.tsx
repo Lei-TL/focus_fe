@@ -1,10 +1,20 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { PropsWithChildren } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PressableScale } from '@/components/ui/PressableScale';
-import { colors, fonts, layout, radius, shadows, spacing, text } from '@/theme/tokens';
+import { useAppTheme } from '@/theme/theme-context';
+import { fonts, layout, radius, shadows, spacing, text } from '@/theme/tokens';
 
 type Props = PropsWithChildren<{
   visible: boolean;
@@ -30,9 +40,21 @@ export function BottomSheet({
   closeLabel = 'Đóng',
   children,
 }: Props) {
+  const { colors } = useAppTheme();
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width / fontScale < 300;
+  const heading = (
+    <Text accessibilityRole="header" style={[text.h2, { color: colors.text }]}>
+      {title}
+    </Text>
+  );
+
   return (
     <Modal animationType="slide" onRequestClose={onClose} transparent visible={visible}>
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingView
+        behavior="padding"
+        style={[styles.backdrop, { backgroundColor: colors.overlay }]}
+      >
         <Pressable
           accessibilityElementsHidden
           focusable={false}
@@ -44,14 +66,12 @@ export function BottomSheet({
         <SafeAreaView
           accessibilityViewIsModal
           edges={['bottom']}
-          style={styles.panel}
+          style={[styles.panel, { backgroundColor: colors.surface }]}
           testID={testID}
         >
-          <View pointerEvents="none" style={styles.grabber} />
+          <View pointerEvents="none" style={[styles.grabber, { backgroundColor: colors.border }]} />
           <View style={styles.header}>
-            <Text numberOfLines={2} style={styles.title}>
-              {title}
-            </Text>
+            {!compact ? <View style={styles.heading}>{heading}</View> : null}
             <PressableScale
               accessibilityLabel={closeLabel}
               onPress={onClose}
@@ -59,7 +79,7 @@ export function BottomSheet({
               style={styles.close}
               testID={closeTestID}
             >
-              <Text style={styles.closeLabel}>{closeLabel}</Text>
+              <Text style={[styles.closeLabel, { color: colors.primary }]}>{closeLabel}</Text>
               <Ionicons color={colors.primary} name="close" size={16} />
             </PressableScale>
           </View>
@@ -70,10 +90,11 @@ export function BottomSheet({
             showsVerticalScrollIndicator={false}
             style={styles.scroll}
           >
+            {compact ? heading : null}
             {children}
           </ScrollView>
         </SafeAreaView>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -82,7 +103,6 @@ const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: colors.overlay,
   },
   backdropPress: {
     ...StyleSheet.absoluteFill,
@@ -96,7 +116,6 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm,
     borderTopLeftRadius: radius.xl,
     borderTopRightRadius: radius.xl,
-    backgroundColor: colors.surface,
     ...shadows.floating,
   },
   grabber: {
@@ -105,18 +124,16 @@ const styles = StyleSheet.create({
     height: 4,
     marginBottom: spacing.xs,
     borderRadius: radius.pill,
-    backgroundColor: colors.border,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
     gap: spacing.sm,
     paddingHorizontal: layout.screenPadding,
     paddingBottom: spacing.xs,
   },
-  title: {
-    ...text.h2,
+  heading: {
     flex: 1,
   },
   close: {
@@ -129,12 +146,12 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   closeLabel: {
-    color: colors.primary,
     fontFamily: fonts.bold,
     fontSize: 13,
     lineHeight: 18,
   },
   scroll: {
+    minHeight: 0,
     flexShrink: 1,
   },
   body: {

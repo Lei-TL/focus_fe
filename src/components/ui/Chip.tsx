@@ -3,7 +3,8 @@ import { StyleSheet, Text } from 'react-native';
 
 import { PressableScale } from '@/components/ui/PressableScale';
 import type { IoniconName } from '@/components/ui/icons';
-import { colors, fonts, radius, spacing } from '@/theme/tokens';
+import { useAppTheme } from '@/theme/theme-context';
+import { fonts, radius, spacing } from '@/theme/tokens';
 
 type Props = {
   label: string;
@@ -22,6 +23,7 @@ export function Chip({
   testID,
   icon,
 }: Props) {
+  const { colors } = useAppTheme();
   return (
     <PressableScale
       accessibilityState={{ selected, disabled }}
@@ -31,7 +33,10 @@ export function Chip({
       testID={testID}
       style={[
         styles.chip,
-        selected ? styles.selected : styles.unselected,
+        {
+          backgroundColor: selected ? colors.action : colors.surface,
+          borderColor: selected ? colors.action : colors.border,
+        },
         disabled ? styles.disabled : null,
       ]}
     >
@@ -42,7 +47,7 @@ export function Chip({
           size={14}
         />
       ) : null}
-      <Text style={[styles.label, selected ? styles.selectedLabel : styles.unselectedLabel]}>
+      <Text style={[styles.label, { color: selected ? colors.white : colors.text }]}>
         {label}
       </Text>
     </PressableScale>
@@ -61,26 +66,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
   },
-  selected: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  unselected: {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
-  },
   disabled: {
     opacity: 0.55,
   },
   label: {
+    flexShrink: 1,
     fontFamily: fonts.semibold,
     fontSize: 13,
     lineHeight: 18,
-  },
-  selectedLabel: {
-    color: colors.white,
-  },
-  unselectedLabel: {
-    color: colors.text,
   },
 });

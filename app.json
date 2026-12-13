@@ -6,7 +6,8 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#0B192D",
     "experiments": {
       "typedRoutes": true
     },
@@ -23,6 +24,8 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
+      "backgroundColor": "#0B192D",
+      "themeColor": "#0B192D",
       "favicon": "./assets/favicon.png"
     },
     "plugins": [

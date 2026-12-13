@@ -1,7 +1,16 @@
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import { Button } from '@/components/ui/Button';
-import { colors, fonts, radius, shadows, spacing, text } from '@/theme/tokens';
+import { useAppTheme } from '@/theme/theme-context';
+import { fonts, radius, shadows, spacing, text } from '@/theme/tokens';
 
 type Props = {
   visible: boolean;
@@ -37,6 +46,9 @@ export function ConfirmDialog({
   onCancel,
   testIDPrefix,
 }: Props) {
+  const { colors } = useAppTheme();
+  const { width, fontScale } = useWindowDimensions();
+  const stackActions = width / fontScale < 360;
   const close = () => {
     if (!loading) {
       onCancel();
@@ -45,7 +57,7 @@ export function ConfirmDialog({
 
   return (
     <Modal animationType="fade" onRequestClose={close} transparent visible={visible}>
-      <View style={styles.backdrop}>
+      <View style={[styles.backdrop, { backgroundColor: colors.overlay }]}>
         <Pressable
           accessibilityElementsHidden
           focusable={false}
@@ -54,30 +66,31 @@ export function ConfirmDialog({
           style={styles.backdropPress}
           testID={`${testIDPrefix}-backdrop`}
         />
-        <View
+        <ScrollView
+          contentContainerStyle={styles.body}
           accessibilityRole="alert"
           accessibilityViewIsModal
-          style={styles.dialog}
+          style={[styles.dialog, { backgroundColor: colors.surface }]}
           testID={`${testIDPrefix}-dialog`}
         >
-          <Text style={styles.title}>{title}</Text>
-          <Text style={styles.message}>{message}</Text>
+          <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
+          <Text style={[text.body, { color: colors.muted }]}>{message}</Text>
           {error ? (
             <View
               accessibilityLiveRegion="polite"
-              style={styles.errorBox}
+              style={[styles.errorBox, { backgroundColor: colors.dangerSoft }]}
             >
-              <Text style={styles.error} testID={`${testIDPrefix}-error`}>
+              <Text style={[styles.error, { color: colors.danger }]} testID={`${testIDPrefix}-error`}>
                 {error}
               </Text>
             </View>
           ) : null}
-          <View style={styles.actions}>
+          <View style={[styles.actions, !stackActions && styles.actionRow]}>
             <Button
               disabled={loading}
               label={cancelLabel}
               onPress={onCancel}
-              style={styles.action}
+              style={!stackActions && styles.action}
               testID={`${testIDPrefix}-cancel`}
               variant="secondary"
             />
@@ -87,12 +100,12 @@ export function ConfirmDialog({
               loading={loading}
               loadingTestID={`${testIDPrefix}-confirm-loading`}
               onPress={onConfirm}
-              style={styles.action}
+              style={!stackActions && styles.action}
               testID={`${testIDPrefix}-confirm`}
               variant={destructive ? 'dangerSolid' : 'primary'}
             />
           </View>
-        </View>
+        </ScrollView>
       </View>
     </Modal>
   );
@@ -104,7 +117,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: spacing.lg,
-    backgroundColor: colors.overlay,
   },
   backdropPress: {
     ...StyleSheet.absoluteFill,
@@ -112,36 +124,35 @@ const styles = StyleSheet.create({
   dialog: {
     width: '100%',
     maxWidth: 380,
+    flexGrow: 0,
+    flexShrink: 1,
+    borderRadius: radius.xl,
+    ...shadows.floating,
+  },
+  body: {
     gap: spacing.sm,
     padding: spacing.xl,
-    borderRadius: radius.xl,
-    backgroundColor: colors.surface,
-    ...shadows.floating,
   },
   title: {
     ...text.h2,
     fontSize: 20,
     lineHeight: 26,
   },
-  message: {
-    ...text.body,
-    color: colors.muted,
-  },
   errorBox: {
     padding: spacing.sm,
     borderRadius: radius.md,
-    backgroundColor: colors.dangerSoft,
   },
   error: {
-    color: colors.danger,
     fontFamily: fonts.medium,
     fontSize: 13,
     lineHeight: 18,
   },
   actions: {
-    flexDirection: 'row',
     gap: spacing.xs,
     marginTop: spacing.xxs,
+  },
+  actionRow: {
+    flexDirection: 'row',
   },
   action: {
     flex: 1,

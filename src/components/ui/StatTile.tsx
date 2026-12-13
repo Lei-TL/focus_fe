@@ -2,7 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import type { IoniconName } from '@/components/ui/icons';
-import { colors, fonts, radius, spacing, text } from '@/theme/tokens';
+import { useAppTheme } from '@/theme/theme-context';
+import { fonts, radius, spacing, text } from '@/theme/tokens';
 
 type Props = {
   value: string;
@@ -12,20 +13,19 @@ type Props = {
   style?: StyleProp<ViewStyle>;
 };
 
-const TONES = {
-  surface: { background: colors.surfaceMuted, value: colors.text, label: colors.muted, icon: colors.primary },
-  primarySoft: { background: colors.primarySoft, value: colors.primaryDeep, label: colors.primary, icon: colors.primary },
-  accentSoft: {
-    background: colors.accentSoft,
-    value: colors.accentText,
-    label: colors.accentText,
-    icon: colors.accentText,
-  },
-  dark: { background: 'rgba(255, 253, 248, 0.12)', value: colors.white, label: colors.onDarkMuted, icon: colors.onDark },
-};
-
 export function StatTile({ value, label, icon, tone = 'surface', style }: Props) {
-  const palette = TONES[tone];
+  const { colors } = useAppTheme();
+  const palette = {
+    surface: { background: colors.surfaceMuted, value: colors.text, label: colors.muted, icon: colors.primary },
+    primarySoft: { background: colors.primarySoft, value: colors.primaryDeep, label: colors.primary, icon: colors.primary },
+    accentSoft: {
+      background: colors.accentSoft,
+      value: colors.accentText,
+      label: colors.accentText,
+      icon: colors.accentText,
+    },
+    dark: { background: 'rgba(255, 253, 248, 0.12)', value: colors.white, label: colors.onDarkMuted, icon: colors.onDark },
+  }[tone];
   return (
     <View style={[styles.tile, { backgroundColor: palette.background }, style]}>
       {icon ? <Ionicons color={palette.icon} name={icon} size={16} /> : null}

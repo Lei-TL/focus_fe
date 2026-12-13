@@ -10,7 +10,8 @@ import {
 
 import { PressableScale } from '@/components/ui/PressableScale';
 import type { IoniconName } from '@/components/ui/icons';
-import { colors, fonts, radius, spacing } from '@/theme/tokens';
+import { useAppTheme } from '@/theme/theme-context';
+import { type AppColors, fonts, radius, spacing } from '@/theme/tokens';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'dangerSolid';
 
@@ -25,50 +26,28 @@ type Props = {
   testID?: string;
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
-  /** Dùng cho hero tối: chữ và viền sáng trên nền xanh rừng. */
+  /** High-contrast outline for use on a dark hero. */
   onDark?: boolean;
 };
 
-const TONE: Record<
-  ButtonVariant,
-  { background: string; border: string; label: string; icon: string; spinner: string }
-> = {
-  primary: {
-    background: colors.primary,
-    border: colors.primary,
-    label: colors.white,
-    icon: colors.white,
-    spinner: colors.white,
-  },
-  secondary: {
-    background: colors.primarySoft,
-    border: colors.primarySoft,
-    label: colors.primaryDeep,
-    icon: colors.primaryDeep,
-    spinner: colors.primaryDeep,
-  },
-  ghost: {
-    background: colors.transparent,
-    border: colors.transparent,
-    label: colors.primary,
-    icon: colors.primary,
-    spinner: colors.primary,
-  },
-  danger: {
-    background: colors.transparent,
-    border: colors.danger,
-    label: colors.danger,
-    icon: colors.danger,
-    spinner: colors.danger,
-  },
-  dangerSolid: {
-    background: colors.danger,
-    border: colors.danger,
-    label: colors.white,
-    icon: colors.white,
-    spinner: colors.white,
-  },
-};
+function buttonTone(colors: AppColors, variant: ButtonVariant, onDark: boolean) {
+  if (onDark) {
+    return { background: 'rgba(255, 255, 255, 0.12)', border: 'rgba(255, 255, 255, 0.5)', ink: colors.white };
+  }
+
+  switch (variant) {
+    case 'primary':
+      return { background: colors.action, ink: colors.white };
+    case 'secondary':
+      return { background: colors.primarySoft, ink: colors.primaryDeep };
+    case 'ghost':
+      return { background: colors.transparent, ink: colors.primary };
+    case 'danger':
+      return { background: colors.transparent, border: colors.danger, ink: colors.danger };
+    case 'dangerSolid':
+      return { background: colors.dangerAction, ink: colors.white };
+  }
+}
 
 export function Button({
   label,
@@ -83,16 +62,8 @@ export function Button({
   style,
   onDark = false,
 }: Props) {
-  const tone = onDark
-    ? {
-        background: 'rgba(255, 253, 248, 0.12)',
-        border: 'rgba(255, 253, 248, 0.5)',
-        label: colors.white,
-        icon: colors.white,
-        spinner: colors.white,
-      }
-    : TONE[variant];
-  const spinnerColor = tone.spinner;
+  const { colors } = useAppTheme();
+  const tone = buttonTone(colors, variant, onDark);
   const isDisabled = disabled || loading;
 
   return (
@@ -106,18 +77,18 @@ export function Button({
         styles.button,
         {
           backgroundColor: tone.background,
-          borderColor: tone.border,
+          borderColor: tone.border ?? tone.background,
         },
-        isDisabled ? styles.disabled : null,
+        disabled && !loading ? styles.disabled : null,
         style,
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={spinnerColor} testID={loadingTestID} />
+        <ActivityIndicator color={tone.ink} testID={loadingTestID} />
       ) : (
         <View style={styles.content}>
-          {icon ? <Ionicons color={tone.icon} name={icon} size={18} /> : null}
-          <Text style={[styles.label, { color: tone.label }]}>{label}</Text>
+          {icon ? <Ionicons color={tone.ink} name={icon} size={18} /> : null}
+          <Text style={[styles.label, { color: tone.ink }]}>{label}</Text>
         </View>
       )}
     </PressableScale>
@@ -126,6 +97,7 @@ export function Button({
 
 const styles = StyleSheet.create({
   button: {
+    minWidth: 44,
     minHeight: 48,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
@@ -135,12 +107,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   content: {
+    maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.xs,
   },
   label: {
+    flexShrink: 1,
+    textAlign: 'center',
     fontFamily: fonts.bold,
     fontSize: 15,
     lineHeight: 20,

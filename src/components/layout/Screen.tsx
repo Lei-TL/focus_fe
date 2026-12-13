@@ -4,7 +4,8 @@ import { ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } fr
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PressableScale } from '@/components/ui/PressableScale';
-import { colors, layout, radius, shadows, spacing, text } from '@/theme/tokens';
+import { useAppTheme } from '@/theme/theme-context';
+import { layout, radius, shadows, spacing, text } from '@/theme/tokens';
 
 type Props = PropsWithChildren<{
   title: string;
@@ -17,16 +18,9 @@ type Props = PropsWithChildren<{
   contentStyle?: StyleProp<ViewStyle>;
 }>;
 
-/** Decorative organic blobs shared by scroll screens and the task list. */
 export function ScreenBackground() {
-  return (
-    <View pointerEvents="none" style={styles.backdrop}>
-      <View style={styles.blobTop} />
-      <View style={styles.blobLeft} />
-      <View style={styles.blobBottom} />
-      <View style={styles.blobDot} />
-    </View>
-  );
+  const { colors } = useAppTheme();
+  return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]} />;
 }
 
 export function Screen({
@@ -40,9 +34,9 @@ export function Screen({
   contentStyle,
   children,
 }: Props) {
+  const { colors } = useAppTheme();
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
-      <ScreenBackground />
+    <SafeAreaView edges={['top', 'left', 'right']} style={[styles.safeArea, { backgroundColor: colors.background }]}>
       <ScrollView
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled"
@@ -55,16 +49,16 @@ export function Screen({
                 accessibilityLabel={backAccessibilityLabel}
                 onPress={onBack}
                 scaleTo={0.94}
-                style={styles.backButton}
+                style={[styles.backButton, { borderColor: colors.border, backgroundColor: colors.surface }]}
                 testID={backTestID}
               >
                 <Ionicons color={colors.primaryDeep} name="chevron-back" size={22} />
               </PressableScale>
             ) : null}
             <View style={styles.headerCopy}>
-              {eyebrow ? <Text style={styles.eyebrow}>{eyebrow}</Text> : null}
-              <Text style={styles.title}>{title}</Text>
-              {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+              {eyebrow ? <Text style={[text.caption, { color: colors.primary }]}>{eyebrow}</Text> : null}
+              <Text accessibilityRole="header" style={[text.h1, { color: colors.text }]}>{title}</Text>
+              {subtitle ? <Text style={[styles.subtitle, { color: colors.muted }]}>{subtitle}</Text> : null}
             </View>
             {action ? <View style={styles.action}>{action}</View> : null}
           </View>
@@ -78,7 +72,6 @@ export function Screen({
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: colors.background,
   },
   scroll: {
     flexGrow: 1,
@@ -103,13 +96,6 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: spacing.xxs,
   },
-  eyebrow: {
-    ...text.caption,
-    color: colors.primary,
-  },
-  title: {
-    ...text.h1,
-  },
   subtitle: {
     ...text.small,
     maxWidth: 420,
@@ -122,53 +108,8 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: radius.sm,
     borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
     ...shadows.card,
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFill,
-    overflow: 'hidden',
-  },
-  blobTop: {
-    position: 'absolute',
-    top: -110,
-    right: -96,
-    width: 250,
-    height: 250,
-    borderRadius: 125,
-    backgroundColor: colors.primarySoft,
-    opacity: 0.6,
-  },
-  blobLeft: {
-    position: 'absolute',
-    top: 280,
-    left: -120,
-    width: 210,
-    height: 210,
-    borderRadius: 105,
-    backgroundColor: colors.accentSoft,
-    opacity: 0.35,
-  },
-  blobBottom: {
-    position: 'absolute',
-    bottom: -140,
-    right: -80,
-    width: 240,
-    height: 240,
-    borderRadius: 120,
-    backgroundColor: colors.skySoft,
-    opacity: 0.75,
-  },
-  blobDot: {
-    position: 'absolute',
-    top: 156,
-    right: 26,
-    width: 10,
-    height: 10,
-    borderRadius: radius.pill,
-    backgroundColor: colors.accentSoft,
   },
 });

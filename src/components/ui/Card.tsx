@@ -1,7 +1,8 @@
 import type { PropsWithChildren } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { colors, radius, shadows, spacing } from '@/theme/tokens';
+import { useAppTheme } from '@/theme/theme-context';
+import { radius, shadows, spacing } from '@/theme/tokens';
 
 export type CardTone = 'surface' | 'primary' | 'primarySoft' | 'accentSoft' | 'sky' | 'muted';
 
@@ -13,33 +14,6 @@ type Props = PropsWithChildren<{
   testID?: string;
 }>;
 
-const TONES: Record<CardTone, ViewStyle> = {
-  surface: {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
-  },
-  primary: {
-    backgroundColor: colors.primaryDeep,
-    borderColor: colors.primaryDeep,
-  },
-  primarySoft: {
-    backgroundColor: colors.primarySoft,
-    borderColor: colors.primarySoft,
-  },
-  accentSoft: {
-    backgroundColor: colors.accentSoft,
-    borderColor: colors.accentSoft,
-  },
-  sky: {
-    backgroundColor: colors.skySoft,
-    borderColor: colors.skySoft,
-  },
-  muted: {
-    backgroundColor: colors.surfaceMuted,
-    borderColor: colors.surfaceMuted,
-  },
-};
-
 export function Card({
   children,
   tone = 'surface',
@@ -48,13 +22,23 @@ export function Card({
   style,
   testID,
 }: Props) {
+  const { colors } = useAppTheme();
+  const backgroundColor = {
+    surface: colors.surface,
+    primary: colors.hero,
+    primarySoft: colors.primarySoft,
+    accentSoft: colors.accentSoft,
+    sky: colors.skySoft,
+    muted: colors.surfaceMuted,
+  }[tone];
   return (
     <View
       testID={testID}
       style={[
         styles.base,
-        TONES[tone],
         {
+          backgroundColor,
+          borderColor: tone === 'surface' ? colors.border : backgroundColor,
           padding: padding === 0 ? 0 : spacing[padding],
           borderRadius: cardRadius,
         },

@@ -6,15 +6,18 @@ import {
   BeVietnamPro_800ExtraBold,
   useFonts,
 } from '@expo-google-fonts/be-vietnam-pro';
-import { Stack } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { useMemo } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AuthProvider, useAuth } from '@/context/auth-context';
 import { SessionProvider } from '@/context/session-context';
-import { colors } from '@/theme/tokens';
+import { AppThemeProvider, useAppTheme } from '@/theme/theme-context';
+import { darkColors } from '@/theme/tokens';
 
 function RootNavigator() {
+  const { colors } = useAppTheme();
   const { status } = useAuth();
   const signedIn = status === 'signedIn';
   const showAuth = status === 'signedOut' || status === 'retryableError';
@@ -35,6 +38,38 @@ function RootNavigator() {
   );
 }
 
+function AppShell() {
+  const { colors } = useAppTheme();
+  const navigation = useMemo(() => {
+    const base = colors === darkColors ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        background: colors.background,
+        card: colors.surface,
+        text: colors.text,
+        border: colors.border,
+        primary: colors.primary,
+        notification: colors.danger,
+      },
+    };
+  }, [colors]);
+
+  return (
+    <SafeAreaProvider style={{ backgroundColor: colors.background }}>
+      <ThemeProvider value={navigation}>
+        <StatusBar style={navigation.dark ? 'light' : 'dark'} />
+        <AuthProvider>
+          <SessionProvider>
+            <RootNavigator />
+          </SessionProvider>
+        </AuthProvider>
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+}
+
 export default function RootLayout() {
   // Loading is intentionally not gated: if the font ever fails, the app keeps
   // running with the system font instead of showing a dead splash screen.
@@ -47,13 +82,8 @@ export default function RootLayout() {
   });
 
   return (
-    <SafeAreaProvider>
-      <AuthProvider>
-        <SessionProvider>
-          <StatusBar style="dark" />
-          <RootNavigator />
-        </SessionProvider>
-      </AuthProvider>
-    </SafeAreaProvider>
+    <AppThemeProvider>
+      <AppShell />
+    </AppThemeProvider>
   );
 }

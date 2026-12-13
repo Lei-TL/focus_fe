@@ -1,11 +1,46 @@
 import type { TextStyle, ViewStyle } from 'react-native';
 
-/**
- * Forest Journal palette.
- * Warm paper background, deep forest green for action, amber for warmth and
- * moss/sky for the garden illustrations.
- */
-export const colors = {
+export const darkColors = {
+  background: '#0B192D',
+  backgroundDeep: '#081426',
+  surface: '#12243C',
+  surfaceMuted: '#192E49',
+  primary: '#8BCCFF',
+  primaryDeep: '#B4DFFF',
+  primarySoft: '#193B5D',
+  action: '#2565CC',
+  hero: '#163C66',
+  accent: '#93D5FF',
+  accentSoft: '#173A52',
+  accentText: '#A4E2FF',
+  moss: '#9CDACB',
+  sky: '#82C1FF',
+  skySoft: '#1B3554',
+  cream: '#102137',
+  text: '#F1F6FF',
+  muted: '#B4C6DD',
+  border: '#344B66',
+  warning: '#FFC16A',
+  danger: '#FF9C9C',
+  dangerSoft: '#462539',
+  dangerAction: '#B43447',
+  white: '#FFFFFF',
+  onDark: '#F1F6FF',
+  onDarkMuted: '#DCEAFF',
+  overlay: 'rgba(2, 8, 19, 0.72)',
+  transparent: 'transparent',
+} as const;
+
+export type AppColors = { readonly [Role in keyof typeof darkColors]: string };
+
+/** Existing screens still import their default palette directly. */
+export const colors = darkColors;
+
+export const lightColors = {
+  action: '#245C78',
+  hero: '#153F57',
+  warning: '#814900',
+  dangerAction: '#AC4029',
   background: '#F7F2E8',
   backgroundDeep: '#EFE7D7',
   surface: '#FFFDF8',
@@ -32,12 +67,18 @@ export const colors = {
   onDarkMuted: '#C9D4C4',
   overlay: 'rgba(20, 40, 29, 0.42)',
   transparent: 'transparent',
-} as const;
+} as const satisfies AppColors;
 
-export const gradients = {
+export const lightGradients = {
   hero: ['#1F3D2E', '#3F6B50'] as const,
   garden: ['#EAF2E6', '#FBF4E4'] as const,
   warm: ['#F6E8CF', '#F7F2E8'] as const,
+} as const;
+
+export const gradients = {
+  hero: [colors.backgroundDeep, colors.hero] as const,
+  garden: [colors.background, colors.surface] as const,
+  warm: [colors.surface, colors.background] as const,
 } as const;
 
 /** 4, 8, 12, 16, 20, 24, 32, 40 */
@@ -150,21 +191,21 @@ export const text = {
 
 export const shadows = {
   card: {
-    shadowColor: colors.primaryDeep,
+    shadowColor: colors.backgroundDeep,
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.08,
     shadowRadius: 24,
     elevation: 2,
   },
   floating: {
-    shadowColor: colors.primaryDeep,
+    shadowColor: colors.backgroundDeep,
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.16,
     shadowRadius: 28,
     elevation: 6,
   },
   tabBar: {
-    shadowColor: colors.primaryDeep,
+    shadowColor: colors.backgroundDeep,
     shadowOffset: { width: 0, height: -3 },
     shadowOpacity: 0.06,
     shadowRadius: 14,

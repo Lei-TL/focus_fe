@@ -102,6 +102,7 @@ export function PressableScale({
 }: Props) {
   const [progress] = useState(() => new Animated.Value(0));
   const { outer, inner } = splitStyle(style);
+  const opacity = inner.opacity ?? 1;
 
   function animate(toValue: number) {
     Animated.timing(progress, {
@@ -130,7 +131,7 @@ export function PressableScale({
         style={[
           inner,
           {
-            opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0.9] }),
+            opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [opacity, opacity * 0.9] }),
             transform: [
               {
                 scale: progress.interpolate({

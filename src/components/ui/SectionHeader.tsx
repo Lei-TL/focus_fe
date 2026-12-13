@@ -2,7 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { PressableScale } from '@/components/ui/PressableScale';
-import { colors, fonts, spacing, text } from '@/theme/tokens';
+import { useAppTheme } from '@/theme/theme-context';
+import { fonts, spacing, text } from '@/theme/tokens';
 
 type Props = {
   title: string;
@@ -21,11 +22,12 @@ export function SectionHeader({
   actionTestID,
   actionDisabled = false,
 }: Props) {
+  const { colors } = useAppTheme();
   return (
     <View style={styles.row}>
       <View style={styles.copy}>
-        <Text style={styles.title}>{title}</Text>
-        {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+        <Text style={[text.h3, { color: colors.text }]}>{title}</Text>
+        {subtitle ? <Text style={[text.small, { color: colors.muted }]}>{subtitle}</Text> : null}
       </View>
       {actionLabel && onAction ? (
         <PressableScale
@@ -36,7 +38,7 @@ export function SectionHeader({
           testID={actionTestID}
           style={[styles.action, actionDisabled ? styles.disabled : null]}
         >
-          <Text style={styles.actionLabel}>{actionLabel}</Text>
+          <Text style={[styles.actionLabel, { color: colors.primary }]}>{actionLabel}</Text>
           <Ionicons color={colors.primary} name="chevron-forward" size={14} />
         </PressableScale>
       ) : null}
@@ -55,12 +57,6 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
-  title: {
-    ...text.h3,
-  },
-  subtitle: {
-    ...text.small,
-  },
   action: {
     minHeight: 44,
     paddingLeft: spacing.sm,
@@ -69,7 +65,6 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   actionLabel: {
-    color: colors.primary,
     fontFamily: fonts.bold,
     fontSize: 13,
     lineHeight: 18,

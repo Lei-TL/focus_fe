@@ -11,6 +11,7 @@ import type { IoniconName } from '@/components/ui/icons';
 import { Pill } from '@/components/ui/Pill';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { useAuth } from '@/context/auth-context';
+import { useAppTheme } from '@/theme/theme-context';
 import { colors, fonts, gradients, radius, shadows, spacing, text } from '@/theme/tokens';
 
 const ROLE_LABELS: Record<string, string> = {
@@ -28,6 +29,7 @@ function roleLabel(role: string | undefined | null): string {
 }
 
 export default function ProfileScreen() {
+  const { colors } = useAppTheme();
   const { profile, logout } = useAuth();
   const displayName = profile?.displayName ?? 'Người dùng Focus';
   const version = Constants.expoConfig?.version ?? '1.0.0';
@@ -88,17 +90,17 @@ export default function ProfileScreen() {
 
       <Card padding="lg" style={styles.appCard}>
         <SectionHeader subtitle="Thông tin bản cài đặt bạn đang dùng." title="Ứng dụng" />
-        <View style={styles.appRow}>
+        <View style={[styles.appRow, { borderTopColor: colors.border }]}>
           <IconBadge iconSize={18} name="information-circle-outline" size={42} tone="muted" />
           <View style={styles.rowCopy}>
-            <Text style={styles.rowLabel}>Phiên bản</Text>
-            <Text style={styles.rowValue}>{version}</Text>
+            <Text style={[styles.rowLabel, { color: colors.muted }]}>Phiên bản</Text>
+            <Text style={[styles.rowValue, { color: colors.text }]}>{version}</Text>
           </View>
         </View>
       </Card>
 
       <Card padding="lg" style={styles.logoutCard}>
-        <Text style={styles.logoutHint}>
+        <Text style={[styles.logoutHint, { color: colors.muted }]}>
           Khi đăng xuất, phiên làm việc trên thiết bị này sẽ được xóa.
         </Text>
         <Button
@@ -124,12 +126,13 @@ function InfoRow({
   value: string;
   tone: IconBadgeTone;
 }) {
+  const { colors } = useAppTheme();
   return (
-    <View style={styles.infoRow}>
+    <View style={[styles.infoRow, { borderTopColor: colors.border }]}>
       <IconBadge iconSize={16} name={icon} size={34} tone={tone} />
       <View style={styles.rowCopy}>
-        <Text style={styles.rowLabel}>{label}</Text>
-        <Text numberOfLines={1} style={styles.rowValue}>
+        <Text style={[styles.rowLabel, { color: colors.muted }]}>{label}</Text>
+        <Text numberOfLines={1} style={[styles.rowValue, { color: colors.text }]}>
           {value}
         </Text>
       </View>
@@ -180,7 +183,6 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingTop: spacing.xs,
     borderTopWidth: 1,
-    borderTopColor: colors.border,
   },
   rowCopy: {
     flex: 1,
@@ -193,7 +195,6 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   rowValue: {
-    color: colors.text,
     fontFamily: fonts.semibold,
     fontSize: 14,
     lineHeight: 20,
@@ -207,7 +208,6 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingTop: spacing.xs,
     borderTopWidth: 1,
-    borderTopColor: colors.border,
   },
   logoutCard: {
     gap: spacing.sm,

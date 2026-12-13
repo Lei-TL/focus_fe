@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
-import { colors } from '@/theme/tokens';
+import { useAppTheme } from '@/theme/theme-context';
 
 export type ProgressTone = 'primary' | 'moss' | 'accent' | 'light' | 'danger';
 
@@ -18,24 +18,17 @@ type Props = {
   style?: StyleProp<ViewStyle>;
 };
 
-const TONES: Record<ProgressTone, string> = {
-  primary: colors.primary,
-  moss: colors.moss,
-  accent: colors.accent,
-  light: colors.onDark,
-  danger: colors.danger,
-};
-
 export function ProgressRing({
   size = 80,
   stroke = 8,
   progress,
   tone = 'primary',
-  trackColor = colors.surfaceMuted,
+  trackColor,
   children,
   accessibilityLabel,
   style,
 }: Props) {
+  const { colors } = useAppTheme();
   const clamped = Number.isFinite(progress) ? Math.min(1, Math.max(0, progress)) : 0;
   const radiusValue = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radiusValue;
@@ -54,7 +47,7 @@ export function ProgressRing({
           cy={center}
           fill="none"
           r={radiusValue}
-          stroke={trackColor}
+          stroke={trackColor ?? colors.surfaceMuted}
           strokeWidth={stroke}
         />
         {clamped > 0 ? (
@@ -63,7 +56,7 @@ export function ProgressRing({
             cy={center}
             fill="none"
             r={radiusValue}
-            stroke={TONES[tone]}
+            stroke={tone === 'light' ? colors.onDark : colors[tone]}
             strokeDasharray={`${circumference} ${circumference}`}
             strokeDashoffset={circumference * (1 - clamped)}
             strokeLinecap="round"

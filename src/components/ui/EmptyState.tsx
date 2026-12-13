@@ -3,7 +3,8 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import type { IoniconName } from '@/components/ui/icons';
-import { colors, radius, spacing, text } from '@/theme/tokens';
+import { useAppTheme } from '@/theme/theme-context';
+import { radius, spacing, text } from '@/theme/tokens';
 
 type Props = {
   title: string;
@@ -26,19 +27,20 @@ export function EmptyState({
   testID,
   compact = false,
 }: Props) {
+  const { colors } = useAppTheme();
   return (
     <View
       style={[styles.container, compact ? styles.compact : null]}
       testID={testID}
     >
       <View style={styles.art}>
-        <View style={styles.artInner}>
+        <View style={[styles.artInner, { backgroundColor: colors.primarySoft }]}>
           <Ionicons color={colors.primary} name={icon} size={compact ? 22 : 30} />
         </View>
-        <View style={styles.dot} />
+        <View style={[styles.dot, { backgroundColor: colors.accentSoft, borderColor: colors.background }]} />
       </View>
-      <Text style={styles.title}>{title}</Text>
-      {description ? <Text style={styles.description}>{description}</Text> : null}
+      <Text style={[text.h3, { color: colors.text, textAlign: 'center' }]}>{title}</Text>
+      {description ? <Text style={[styles.description, { color: colors.muted }]}>{description}</Text> : null}
       {actionLabel && onAction ? (
         <Button
           icon="add"
@@ -73,7 +75,6 @@ const styles = StyleSheet.create({
     width: 66,
     height: 66,
     borderRadius: radius.xxl,
-    backgroundColor: colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -84,13 +85,7 @@ const styles = StyleSheet.create({
     width: 14,
     height: 14,
     borderRadius: radius.pill,
-    backgroundColor: colors.accentSoft,
     borderWidth: 3,
-    borderColor: colors.background,
-  },
-  title: {
-    ...text.h3,
-    textAlign: 'center',
   },
   description: {
     ...text.small,

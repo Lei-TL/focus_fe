@@ -1,7 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { colors, fonts, radius, spacing } from '@/theme/tokens';
+import { useAppTheme } from '@/theme/theme-context';
+import { fonts, radius, spacing } from '@/theme/tokens';
 
 type Props = {
   label?: string;
@@ -9,10 +10,11 @@ type Props = {
 
 /** Honest marker for screens that still render sample data. */
 export function SampleBadge({ label = 'Dữ liệu minh hoạ' }: Props) {
+  const { colors } = useAppTheme();
   return (
-    <View accessibilityLabel={label} style={styles.badge}>
+    <View accessibilityLabel={label} style={[styles.badge, { backgroundColor: colors.accentSoft }]}>
       <Ionicons color={colors.accentText} name="flask-outline" size={12} />
-      <Text style={styles.label}>{label}</Text>
+      <Text style={[styles.label, { color: colors.accentText }]}>{label}</Text>
     </View>
   );
 }
@@ -23,14 +25,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xs,
     paddingVertical: 3,
     borderRadius: radius.pill,
-    backgroundColor: colors.accentSoft,
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
     gap: 4,
   },
   label: {
-    color: colors.accentText,
     fontFamily: fonts.semibold,
     fontSize: 11,
     lineHeight: 16,

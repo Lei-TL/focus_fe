@@ -2,7 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { IoniconName } from '@/components/ui/icons';
-import { colors, fonts, radius, spacing } from '@/theme/tokens';
+import { useAppTheme } from '@/theme/theme-context';
+import { fonts, radius, spacing } from '@/theme/tokens';
 
 export type PillTone = 'primary' | 'accent' | 'danger' | 'muted' | 'light' | 'moss';
 
@@ -13,17 +14,16 @@ type Props = {
   testID?: string;
 };
 
-const TONES: Record<PillTone, { background: string; color: string }> = {
-  primary: { background: colors.primarySoft, color: colors.primaryDeep },
-  accent: { background: colors.accentSoft, color: colors.accentText },
-  danger: { background: colors.dangerSoft, color: colors.danger },
-  muted: { background: colors.surfaceMuted, color: colors.muted },
-  moss: { background: '#E7EEDA', color: '#4F6B40' },
-  light: { background: 'rgba(255, 253, 248, 0.16)', color: colors.white },
-};
-
 export function Pill({ label, tone = 'primary', icon, testID }: Props) {
-  const palette = TONES[tone];
+  const { colors } = useAppTheme();
+  const palette = {
+    primary: { background: colors.primarySoft, color: colors.primaryDeep },
+    accent: { background: colors.accentSoft, color: colors.accentText },
+    danger: { background: colors.dangerSoft, color: colors.danger },
+    muted: { background: colors.surfaceMuted, color: colors.muted },
+    moss: { background: colors.accentSoft, color: colors.accentText },
+    light: { background: 'rgba(255, 253, 248, 0.16)', color: colors.white },
+  }[tone];
   return (
     <View
       style={[styles.pill, { backgroundColor: palette.background }]}

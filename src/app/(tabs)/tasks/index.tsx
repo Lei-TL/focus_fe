@@ -502,7 +502,7 @@ const styles = StyleSheet.create({
     minHeight: 52,
     paddingHorizontal: spacing.lg,
     borderRadius: radius.pill,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.action,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,

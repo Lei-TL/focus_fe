@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { colors, fonts, radius } from '@/theme/tokens';
+import { useAppTheme } from '@/theme/theme-context';
+import { fonts, radius } from '@/theme/tokens';
 
 type Props = {
   name: string;
@@ -23,6 +24,7 @@ export function initialsFor(name: string): string {
 }
 
 export function Avatar({ name, size = 56, tone = 'soft' }: Props) {
+  const { colors } = useAppTheme();
   const palette =
     tone === 'surface'
       ? { background: colors.surface, color: colors.primaryDeep, border: 'rgba(255, 253, 248, 0.5)' }
