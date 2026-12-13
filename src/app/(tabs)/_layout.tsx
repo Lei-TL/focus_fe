@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router';
 import type { ColorValue } from 'react-native';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { IoniconName } from '@/components/ui/icons';
@@ -30,6 +30,7 @@ function TabIcon({ focused, color, outline, filled }: TabIconProps) {
 
 export default function TabLayout() {
   const { colors } = useAppTheme();
+  const narrow = useWindowDimensions().width < 355;
   const insets = useSafeAreaInsets();
 
   return (
@@ -47,7 +48,7 @@ export default function TabLayout() {
           borderTopWidth: 1,
           borderTopColor: colors.border,
         },
-        tabBarLabelStyle: styles.label,
+        tabBarLabelStyle: narrow ? styles.compactLabel : styles.label,
       }}
     >
       <Tabs.Screen
@@ -117,6 +118,13 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 15,
     letterSpacing: 0.1,
+    marginTop: 2,
+  },
+  compactLabel: {
+    fontFamily: fonts.semibold,
+    fontSize: 10,
+    lineHeight: 15,
+    letterSpacing: -0.2,
     marginTop: 2,
   },
 });
