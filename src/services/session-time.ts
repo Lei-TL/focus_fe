@@ -26,11 +26,12 @@ export function clampSessionMinutes(value: number | null | undefined): number {
   return Math.min(MAX_SESSION_MINUTES, Math.max(MIN_SESSION_MINUTES, Math.round(value)));
 }
 
-export function sessionDurationOptions(defaultMinutes: number | null | undefined): number[] {
-  const defaultOption = clampSessionMinutes(defaultMinutes);
-  return Array.from(new Set<number>([...SESSION_DURATION_PRESETS, defaultOption]))
-    .sort((left, right) => left - right)
-    .slice(0, 4);
+/** Validate typed input before converting. Only stored defaults may be clamped. */
+export function parseSessionMinutes(raw: string): number | null {
+  const value = raw.trim();
+  if (!/^\d+$/.test(value)) return null;
+  const minutes = Number(value);
+  return minutes >= MIN_SESSION_MINUTES && minutes <= MAX_SESSION_MINUTES ? minutes : null;
 }
 
 export function minutesToPlannedSeconds(minutes: number): number {

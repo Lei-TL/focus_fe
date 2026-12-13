@@ -8,7 +8,7 @@ import {
   formatSessionStatus,
   formatSessionTimer,
   minutesToPlannedSeconds,
-  sessionDurationOptions,
+  parseSessionMinutes,
 } from '@/services/session-time';
 import type { SessionStatus } from '@/core/api/types';
 
@@ -24,18 +24,25 @@ describe('clampSessionMinutes', () => {
     expect(clampSessionMinutes(undefined)).toBe(50);
   });
 
-  test('offers three presets plus the clamped default at most', () => {
+  test('offers the three preset durations', () => {
     expect(SESSION_DURATION_PRESETS).toEqual([25, 50, 90]);
-    expect(sessionDurationOptions(50)).toEqual([25, 50, 90]);
-    expect(sessionDurationOptions(40)).toEqual([25, 40, 50, 90]);
-    expect(sessionDurationOptions(5)).toEqual([15, 25, 50, 90]);
-    expect(sessionDurationOptions(120)).toEqual([25, 50, 90]);
   });
 
   test('converts minutes to planned seconds', () => {
     expect(minutesToPlannedSeconds(50)).toBe(3000);
     expect(minutesToPlannedSeconds(1)).toBe(900);
   });
+});
+
+describe('parseSessionMinutes', () => {
+  test.each([15, 25, 37, 50, 90])('accepts %i whole minutes', (minutes) => {
+    expect(parseSessionMinutes(String(minutes))).toBe(minutes);
+  });
+
+  test.each(['', ' ', '14', '91', '150', '15.5', '5e1', '25 phút', '-25'])(
+    'rejects %j without silently rounding or clamping',
+    (value) => expect(parseSessionMinutes(value)).toBeNull()
+  );
 });
 
 describe('estimateClockOffset', () => {

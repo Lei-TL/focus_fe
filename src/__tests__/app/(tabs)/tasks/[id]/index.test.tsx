@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { InternalAxiosRequestConfig } from 'axios';
 import { AxiosError } from 'axios';
+import * as Native from 'react-native';
 
 import WorkItemDetailScreen from '@/app/(tabs)/tasks/[id]/index';
 import type {
@@ -17,6 +18,8 @@ import {
   loadAllWorkItems,
   removeWorkItemDependency,
 } from '@/services/work-items-service';
+import { AppThemeProvider } from '@/theme/theme-context';
+import { lightColors } from '@/theme/tokens';
 
 const mockBack = jest.fn();
 const mockPush = jest.fn();
@@ -31,11 +34,14 @@ jest.mock('expo-router', () => ({
 }));
 
 jest.mock('@/context/auth-context', () => ({
-  useAuth: () => ({ profile: { defaultSessionMinutes: 50 } }),
+  useAuth: () => ({ profile: { id: 'a', defaultSessionMinutes: 50 } }),
 }));
 
 jest.mock('@/context/session-context', () => ({
   useSession: () => ({
+    state: { kind: 'idle' },
+    checkedOnce: true,
+    recovery: { status: 'idle', message: null },
     start: mockStartSession,
     resume: mockResumeSession,
     isStarting: false,
@@ -126,7 +132,17 @@ beforeEach(() => {
   loadAllMock.mockResolvedValue([]);
 });
 
+afterEach(() => jest.restoreAllMocks());
+
 describe('WorkItemDetailScreen', () => {
+  test('uses light-mode text on the description and dependency cards', () => {
+    jest.spyOn(Native, 'useColorScheme').mockReturnValue('light');
+    mockDetail();
+    render(<AppThemeProvider mode="system"><WorkItemDetailScreen /></AppThemeProvider>);
+    expect(screen.getByText('Mô tả công việc')).toHaveStyle({ color: lightColors.text });
+    expect(screen.getByText('Chưa có phụ thuộc.')).toHaveStyle({ color: lightColors.muted });
+  });
+
   test('renders dependency titles resolved from the detail endpoint', () => {
     mockDetail(detailWithLinks({ dependsOnWorkItemIds: ['w2'] }));
     useDependencyMock.mockReturnValue({
@@ -295,7 +311,10 @@ describe('WorkItemDetailScreen', () => {
     mockStartSession.mockResolvedValue({});
 
     render(<WorkItemDetailScreen />);
+    fireEvent.press(screen.getByTestId('session-duration'));
     fireEvent.press(screen.getByTestId('session-duration-25'));
+    fireEvent.press(screen.getByRole('button', { name: 'Áp dụng' }));
+    expect(mockStartSession).not.toHaveBeenCalled();
     fireEvent.press(screen.getByTestId('session-start'));
 
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/focus'));

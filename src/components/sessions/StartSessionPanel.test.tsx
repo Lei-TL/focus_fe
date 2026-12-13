@@ -1,11 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { StartSessionPanel } from '@/components/sessions/StartSessionPanel';
 import type { SessionContextValue } from '@/context/session-context';
 import { LAST_DURATION_MINUTES_KEY } from '@/services/duration-preference';
+import { SessionClientError } from '@/services/session-error';
 
-let mockProfile: { defaultSessionMinutes: number } | null = null;
+let mockProfile: { id: string; defaultSessionMinutes: number } | null;
+let mockPreferences: { durationMinutes: number | null; ready: boolean };
 let mockSession: SessionContextValue;
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
@@ -20,6 +22,10 @@ jest.mock('@/context/auth-context', () => ({
   useAuth: () => ({ profile: mockProfile }),
 }));
 
+jest.mock('@/context/display-preferences', () => ({
+  useDisplayPreferences: () => mockPreferences,
+}));
+
 jest.mock('@/context/session-context', () => ({
   useSession: () => mockSession,
 }));
@@ -29,17 +35,18 @@ const storage = AsyncStorage as unknown as {
   setItem: jest.Mock;
 };
 
-function selected(testID: string): boolean {
-  return screen.getByTestId(testID).props.accessibilityState?.selected === true;
+function openDuration() {
+  fireEvent.press(screen.getByTestId('session-duration'));
 }
 
-function disabled(testID: string): boolean {
-  return screen.getByTestId(testID).props.accessibilityState?.disabled === true;
+function apply() {
+  fireEvent.press(screen.getByRole('button', { name: 'Áp dụng' }));
 }
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockProfile = null;
+  mockProfile = { id: 'a', defaultSessionMinutes: 50 };
+  mockPreferences = { durationMinutes: null, ready: true };
   storage.getItem.mockResolvedValue(null);
   storage.setItem.mockResolvedValue(undefined);
   mockSession = {
@@ -71,133 +78,182 @@ afterEach(() => {
 });
 
 describe('StartSessionPanel duration', () => {
-  test('offers the three presets and follows a profile that loads after mount', () => {
-    const view = render(<StartSessionPanel workItemId="w1" workItemTitle="Việc" />);
-    expect(selected('session-duration-50')).toBe(true);
-    expect(screen.getByTestId('session-duration-25')).toBeTruthy();
-    expect(screen.getByTestId('session-duration-90')).toBeTruthy();
-    expect(screen.queryByTestId('session-duration-15')).toBeNull();
-    expect(screen.queryByTestId('session-duration-45')).toBeNull();
+  test('applyDoesNotStart: waits for an explicit start before converting or saving', async () => {
+    mockProfile = { id: 'a', defaultSessionMinutes: 25 };
+    render(<StartSessionPanel workItemId="w1" workItemTitle="Việc" />);
+    openDuration();
+    expect(screen.getByRole('radio', { name: '25 phút', checked: true })).toBeTruthy();
+    fireEvent.press(screen.getByRole('radio', { name: '50 phút' }));
+    apply();
 
-    mockProfile = { defaultSessionMinutes: 40 };
-    view.rerender(<StartSessionPanel workItemId="w1" workItemTitle="Việc" />);
-
-    // 40 is not a preset, so the profile value must be added and highlighted.
-    expect(selected('session-duration-40')).toBe(true);
-    expect(screen.queryByTestId('session-duration-45')).toBeNull();
-
+    expect(screen.queryByTestId('session-duration-sheet')).toBeNull();
+    expect(screen.getByTestId('session-duration')).toHaveTextContent('50 phút');
+    expect(mockSession.start).not.toHaveBeenCalled();
+    expect(storage.setItem).not.toHaveBeenCalled();
     fireEvent.press(screen.getByTestId('session-start'));
     expect(mockSession.start).toHaveBeenCalledWith({
-      workItemId: 'w1',
-      workItemTitle: 'Việc',
-      plannedSeconds: 2400,
+      workItemId: 'w1', workItemTitle: 'Việc', plannedSeconds: 3000,
+    });
+    await waitFor(() =>
+      expect(storage.setItem).toHaveBeenCalledWith(`${LAST_DURATION_MINUTES_KEY}.a`, '50')
+    );
+  });
+
+  test('cancelKeepsSelection: discards a draft preset on close or backdrop', () => {
+    render(<StartSessionPanel workItemId="w1" workItemTitle="Việc" />);
+    fireEvent.press(screen.getByTestId('session-duration-decrease'));
+    for (const button of ['session-duration-close', 'session-duration-sheet-backdrop']) {
+      openDuration();
+      expect(screen.getByRole('radio', { name: 'Tùy chỉnh', checked: true })).toBeTruthy();
+      fireEvent.press(screen.getByRole('radio', { name: '90 phút' }));
+      fireEvent.press(screen.getByTestId(button, { includeHiddenElements: true }));
+      expect(screen.getByTestId('session-duration')).toHaveTextContent('45 phút');
+    }
+    expect(mockSession.start).not.toHaveBeenCalled();
+    expect(storage.setItem).not.toHaveBeenCalled();
+  });
+
+  test('rejects malformed custom minutes, then applies a valid value between steps', () => {
+    render(<StartSessionPanel workItemId="w1" workItemTitle="Việc" />);
+    openDuration();
+    fireEvent.press(screen.getByRole('radio', { name: 'Tùy chỉnh' }));
+    for (const value of ['14', '91', '25.5', '150', '']) {
+      fireEvent.changeText(screen.getByLabelText('Số phút'), value);
+      apply();
+      expect(screen.getByRole('alert')).toHaveTextContent(/15.*90/);
+    }
+    fireEvent.changeText(screen.getByLabelText('Số phút'), '37');
+    expect(screen.queryByRole('alert')).toBeNull();
+    apply();
+    expect(screen.getByTestId('session-duration')).toHaveTextContent('37 phút');
+    fireEvent.press(screen.getByTestId('session-start'));
+    expect(mockSession.start).toHaveBeenCalledWith({
+      workItemId: 'w1', workItemTitle: 'Việc', plannedSeconds: 2220,
     });
   });
 
-  test('clamps an out-of-range profile default to 15–90 minutes', () => {
-    mockProfile = { defaultSessionMinutes: 5 };
-
+  test('keeps the stepper within 15 and 90, including an out-of-range profile', () => {
+    mockProfile = { id: 'a', defaultSessionMinutes: 5 };
     render(<StartSessionPanel workItemId="w1" workItemTitle="Việc" />);
-
-    expect(selected('session-duration-15')).toBe(true);
-    expect(screen.queryByTestId('session-duration-5')).toBeNull();
-  });
-
-  test('keeps the user choice when the profile value does not change', () => {
-    mockProfile = { defaultSessionMinutes: 30 };
-    const view = render(<StartSessionPanel workItemId="w1" workItemTitle="Việc" />);
-
-    fireEvent.press(screen.getByTestId('session-duration-90'));
-    expect(selected('session-duration-90')).toBe(true);
-
-    view.rerender(<StartSessionPanel workItemId="w1" workItemTitle="Việc" />);
-
-    expect(selected('session-duration-90')).toBe(true);
-  });
-
-  test('reveals a 5-minute stepper for a custom duration', () => {
-    mockProfile = { defaultSessionMinutes: 50 };
-
-    render(<StartSessionPanel workItemId="w1" workItemTitle="Việc" />);
-    expect(screen.queryByTestId('session-duration-stepper')).toBeNull();
-
-    fireEvent.press(screen.getByTestId('session-duration-custom'));
-    expect(screen.getByTestId('session-duration-stepper')).toBeTruthy();
-
-    fireEvent.press(screen.getByTestId('session-duration-decrease'));
-    expect(screen.getAllByText('45 phút').length).toBeGreaterThan(0);
-
+    expect(screen.getByTestId('session-duration')).toHaveTextContent('15 phút');
+    expect(screen.getByTestId('session-duration-decrease')).toBeDisabled();
     fireEvent.press(screen.getByTestId('session-duration-increase'));
-    fireEvent.press(screen.getByTestId('session-duration-increase'));
-    expect(screen.getAllByText('55 phút').length).toBeGreaterThan(0);
-
-    fireEvent.press(screen.getByTestId('session-start'));
-    expect(mockSession.start).toHaveBeenCalledWith({
-      workItemId: 'w1',
-      workItemTitle: 'Việc',
-      plannedSeconds: 3300,
-    });
-  });
-
-  test('clamps the stepper at 15 and 90 minutes', () => {
-    mockProfile = { defaultSessionMinutes: 15 };
-    const view = render(<StartSessionPanel workItemId="w1" workItemTitle="Việc" />);
-    fireEvent.press(screen.getByTestId('session-duration-custom'));
-    expect(disabled('session-duration-decrease')).toBe(true);
-    expect(disabled('session-duration-increase')).toBe(false);
-    view.unmount();
-
-    mockProfile = { defaultSessionMinutes: 90 };
-    render(<StartSessionPanel workItemId="w1" workItemTitle="Việc" />);
-    fireEvent.press(screen.getByTestId('session-duration-custom'));
-    expect(disabled('session-duration-increase')).toBe(true);
-    expect(disabled('session-duration-decrease')).toBe(false);
-
+    expect(screen.getByTestId('session-duration')).toHaveTextContent('20 phút');
+    openDuration();
+    fireEvent.press(screen.getByRole('radio', { name: '90 phút' }));
+    apply();
+    expect(screen.getByTestId('session-duration-increase')).toBeDisabled();
     fireEvent.press(screen.getByTestId('session-duration-decrease'));
-    expect(screen.getAllByText('85 phút').length).toBeGreaterThan(0);
+    expect(screen.getByTestId('session-duration')).toHaveTextContent('85 phút');
   });
 
-  test('shows the local planned end and updates it with the duration', () => {
+  test('updates the local planned end in the sheet', () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date(2026, 9, 20, 23, 30));
-    mockProfile = { defaultSessionMinutes: 50 };
-
     render(<StartSessionPanel workItemId="w1" workItemTitle="Việc" />);
+    openDuration();
     expect(screen.getByTestId('session-planned-end')).toHaveTextContent(/00:20/);
-
-    fireEvent.press(screen.getByTestId('session-duration-90'));
+    fireEvent.press(screen.getByRole('radio', { name: '90 phút' }));
     expect(screen.getByTestId('session-planned-end')).toHaveTextContent(/01:00/);
   });
 
-  test('prefers the last started duration and remembers it after a successful start', async () => {
+  test('prefers explicit choice, then account settings, then last start, then profile', async () => {
     storage.getItem.mockResolvedValue('35');
+    mockProfile = { id: 'a', defaultSessionMinutes: 40 };
+    const panel = <StartSessionPanel workItemId="w1" workItemTitle="Việc" />;
+    const view = render(panel);
+    expect(screen.getByTestId('session-duration')).toHaveTextContent('40 phút');
+    await waitFor(() => expect(screen.getByTestId('session-duration')).toHaveTextContent('35 phút'));
+    mockPreferences.durationMinutes = 25;
+    view.rerender(<StartSessionPanel workItemId="w1" workItemTitle="Việc" />);
+    expect(screen.getByTestId('session-duration')).toHaveTextContent('25 phút');
+    fireEvent.press(screen.getByTestId('session-duration-increase'));
+    mockPreferences.durationMinutes = 90;
+    view.rerender(<StartSessionPanel workItemId="w2" workItemTitle="Việc khác" />);
+    expect(screen.getByTestId('session-duration')).toHaveTextContent('30 phút');
+  });
 
-    render(<StartSessionPanel workItemId="w1" workItemTitle="Việc" />);
-
-    await waitFor(() => expect(screen.getAllByText('35 phút').length).toBeGreaterThan(0));
-    // 35 is not a chip, so the stepper opens automatically to show it.
-    expect(screen.getByTestId('session-duration-stepper')).toBeTruthy();
-    expect(screen.queryByTestId('session-duration-35')).toBeNull();
-
+  test('ignores a previous account’s late read and discards its chosen minutes', async () => {
+    let resolveA!: (minutes: string) => void;
+    storage.getItem.mockReturnValueOnce(new Promise((resolve) => { resolveA = resolve; }));
+    storage.getItem.mockRejectedValueOnce(new Error('storage unavailable'));
+    const view = render(<StartSessionPanel workItemId="w1" workItemTitle="Việc" />);
+    fireEvent.press(screen.getByTestId('session-duration-increase'));
+    expect(screen.getByTestId('session-duration')).toHaveTextContent('55 phút');
+    mockProfile = { id: 'b', defaultSessionMinutes: 40 };
+    view.rerender(<StartSessionPanel workItemId="w2" workItemTitle="Việc khác" />);
+    await act(async () => resolveA('25'));
+    expect(screen.getByTestId('session-duration')).toHaveTextContent('40 phút');
     fireEvent.press(screen.getByTestId('session-start'));
-
     await waitFor(() =>
-      expect(mockSession.start).toHaveBeenCalledWith({
-        workItemId: 'w1',
-        workItemTitle: 'Việc',
-        plannedSeconds: 2100,
-      })
+      expect(storage.setItem).toHaveBeenCalledWith(`${LAST_DURATION_MINUTES_KEY}.b`, '40')
     );
-    expect(storage.setItem).toHaveBeenCalledWith(LAST_DURATION_MINUTES_KEY, '35');
   });
 
-  test('falls back to the profile default when storage cannot be read', async () => {
-    storage.getItem.mockRejectedValue(new Error('storage unavailable'));
-    mockProfile = { defaultSessionMinutes: 40 };
-
+  test('prevents a second tap while starting and remembers only a successful retry', async () => {
+    let rejectStart!: (error: Error) => void;
+    const start = jest.fn().mockImplementationOnce(
+      () => new Promise((_, reject) => { rejectStart = reject; })
+    ).mockResolvedValueOnce(undefined);
+    mockSession.start = start;
     render(<StartSessionPanel workItemId="w1" workItemTitle="Việc" />);
-
-    await waitFor(() => expect(selected('session-duration-40')).toBe(true));
-    expect(screen.getByTestId('session-planned-end')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('session-start'));
+    fireEvent.press(screen.getByTestId('session-start'));
+    expect(start).toHaveBeenCalledTimes(1);
+    await act(async () => rejectStart(new Error('offline')));
+    expect(screen.getByTestId('session-start-error')).toBeTruthy();
+    expect(storage.setItem).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByTestId('session-start'));
+    await waitFor(() => expect(storage.setItem).toHaveBeenCalledTimes(1));
+    expect(start).toHaveBeenCalledTimes(2);
   });
+
+  test.each(['w1', 'w2'])('a fresh Open list while viewing %s releases a stale closed-item block', async (duringRefresh) => {
+    mockSession.start = jest.fn()
+      .mockRejectedValueOnce(new SessionClientError({ code: 'workItemNotOpen', status: 409, message: 'Đã đóng.' }))
+      .mockResolvedValueOnce(undefined);
+    const panel = (id: string, disabled = false) => (
+      <StartSessionPanel workItemId={id} workItemTitle={id} disabled={disabled} />
+    );
+    const view = render(panel('w1'));
+    fireEvent.press(screen.getByTestId('session-duration-increase'));
+    fireEvent.press(screen.getByTestId('session-start'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Đã đóng.');
+    expect(screen.getByTestId('session-start')).toBeDisabled();
+    view.rerender(panel(duringRefresh));
+    view.rerender(panel(duringRefresh, true));
+    fireEvent.press(screen.getByTestId('session-start'));
+    expect(mockSession.start).toHaveBeenCalledTimes(1);
+    view.rerender(panel(duringRefresh));
+    view.rerender(panel('w1'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByTestId('session-start')).toBeEnabled();
+    expect(screen.getByTestId('session-duration')).toHaveTextContent('55 phút');
+    fireEvent.press(screen.getByTestId('session-start'));
+    await waitFor(() => expect(storage.setItem).toHaveBeenCalledTimes(1));
+    expect(mockSession.start).toHaveBeenLastCalledWith({ workItemId: 'w1', workItemTitle: 'w1', plannedSeconds: 3300 });
+  });
+
+  test('refreshing or changing work items cannot hide a running session conflict', async () => {
+    mockSession.start = jest.fn().mockRejectedValue(new SessionClientError({
+      code: 'activeSessionExists', status: 409, sessionId: 's1', message: 'Đang có phiên.',
+    }));
+    const view = render(<StartSessionPanel workItemId="w1" workItemTitle="Việc" />);
+    fireEvent.press(screen.getByTestId('session-start'));
+    expect(await screen.findByTestId('session-open-active')).toBeTruthy();
+    view.rerender(<StartSessionPanel workItemId="w2" workItemTitle="Việc khác" disabled />);
+    view.rerender(<StartSessionPanel workItemId="w2" workItemTitle="Việc khác" />);
+    expect(screen.queryByTestId('session-start')).toBeNull();
+    expect(screen.getByTestId('session-open-active')).toBeTruthy();
+  });
+
+  test.each(['checking', 'unavailable', 'conflict'] as const)(
+    'does not start during %s recovery',
+    (status) => {
+      mockSession.recovery = { status, message: null };
+      render(<StartSessionPanel workItemId="w1" workItemTitle="Việc" />);
+      fireEvent.press(screen.getByTestId('session-start'));
+      expect(mockSession.start).not.toHaveBeenCalled();
+    }
+  );
 });
