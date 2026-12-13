@@ -7,28 +7,32 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { useAuth } from '@/context/auth-context';
-import { colors, fonts, radius, spacing, text } from '@/theme/tokens';
+import { useAppTheme } from '@/theme/theme-context';
+import { fonts, radius, spacing, text } from '@/theme/tokens';
 
 export default function BootstrapScreen() {
   const { status, retryLogout } = useAuth();
+  const { colors } = useAppTheme();
 
   useEffect(() => {
     if (status === 'signedIn') {
       router.replace('/(tabs)/tasks');
-    } else if (status === 'signedOut' || status === 'retryableError') {
+    } else if (status === 'signedOut') {
+      router.replace('/(auth)/welcome');
+    } else if (status === 'retryableError') {
       router.replace('/(auth)/login');
     }
   }, [status]);
 
   if (status === 'logoutError') {
     return (
-      <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={styles.safeArea}>
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
         <Card padding="xl" style={styles.card}>
-          <View style={styles.mark}>
+          <View style={[styles.mark, { backgroundColor: colors.primarySoft }]}>
             <Ionicons color={colors.primaryDeep} name="leaf" size={26} />
           </View>
-          <Text style={styles.title}>Đăng xuất chưa hoàn tất</Text>
-          <Text style={styles.body}>
+          <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>Đăng xuất chưa hoàn tất</Text>
+          <Text style={[styles.body, { color: colors.muted }]}>
             Không xóa được phiên đăng nhập trên thiết bị. Vui lòng thử lại.
           </Text>
           <Button
@@ -43,14 +47,14 @@ export default function BootstrapScreen() {
   }
 
   return (
-    <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
       <View style={styles.loading}>
-        <View style={styles.mark}>
+        <View style={[styles.mark, { backgroundColor: colors.primarySoft }]}>
           <Ionicons color={colors.primaryDeep} name="leaf" size={26} />
         </View>
-        <Text style={styles.brand}>Focus</Text>
+        <Text style={[styles.brand, { color: colors.primaryDeep }]}>Focus</Text>
         <ActivityIndicator color={colors.primary} />
-        <Text style={styles.body}>Đang mở khu vườn của bạn…</Text>
+        <Text style={[styles.body, { color: colors.muted }]}>Đang mở khu vườn của bạn…</Text>
       </View>
     </SafeAreaView>
   );
@@ -59,7 +63,6 @@ export default function BootstrapScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: colors.background,
     alignItems: 'center',
     justifyContent: 'center',
     padding: spacing.lg,
@@ -78,13 +81,11 @@ const styles = StyleSheet.create({
     width: 54,
     height: 54,
     borderRadius: radius.md,
-    backgroundColor: colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
     transform: [{ rotate: '-8deg' }],
   },
   brand: {
-    color: colors.primaryDeep,
     fontFamily: fonts.extrabold,
     fontSize: 26,
     lineHeight: 32,

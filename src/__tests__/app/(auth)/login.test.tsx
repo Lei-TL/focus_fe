@@ -1,13 +1,14 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { InternalAxiosRequestConfig } from 'axios';
 import { AxiosError } from 'axios';
+import { router, useLocalSearchParams } from 'expo-router';
 
 import LoginScreen from '@/app/(auth)/login';
 import { useAuth, type AuthContextValue } from '@/context/auth-context';
 
 jest.mock('expo-router', () => ({
-  Link: () => null,
-  router: { replace: jest.fn() },
+  useLocalSearchParams: jest.fn(),
+  router: { replace: jest.fn(), canGoBack: () => false },
 }));
 
 jest.mock('@/context/auth-context', () => ({
@@ -16,14 +17,14 @@ jest.mock('@/context/auth-context', () => ({
 
 const useAuthMock = useAuth as jest.Mock;
 
-function httpError(status: number): AxiosError {
+function httpError(status: number, data?: unknown): AxiosError {
   const config = { headers: {} } as InternalAxiosRequestConfig;
   return new AxiosError('Request failed', String(status), config, undefined, {
     status,
     statusText: String(status),
     headers: {},
     config,
-    data: undefined,
+    data,
   });
 }
 
@@ -49,9 +50,41 @@ function fillForm() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  (useLocalSearchParams as jest.Mock).mockReturnValue({});
 });
 
 describe('LoginScreen', () => {
+  test('prefills only the registered email and lets the user correct it', () => {
+    mockAuth();
+    (useLocalSearchParams as jest.Mock).mockReturnValue({
+      email: 'first+test@example.com', password: 'never-read',
+    });
+    render(<LoginScreen />);
+    expect(screen.getByLabelText('Email')).toHaveDisplayValue('first+test@example.com');
+    expect(screen.getByLabelText('Mật khẩu')).toHaveDisplayValue('');
+    fireEvent.changeText(screen.getByLabelText('Email'), 'second@example.com');
+    expect(screen.getByLabelText('Email')).toHaveDisplayValue('second@example.com');
+  });
+
+  test('a direct link still has a way back to the welcome screen', () => {
+    mockAuth();
+    render(<LoginScreen />);
+    fireEvent.press(screen.getByRole('button', { name: 'Quay lại' }));
+    expect(router.replace).toHaveBeenCalledWith('/(auth)/welcome');
+  });
+
+  test('allows an explicit network retry without losing credentials', async () => {
+    const login = jest.fn().mockRejectedValueOnce(new AxiosError('offline')).mockResolvedValue(undefined);
+    mockAuth({ login });
+    render(<LoginScreen />);
+    fillForm();
+    fireEvent.press(screen.getByTestId('login-submit'));
+    fireEvent.press(await screen.findByRole('button', { name: 'Thử lại' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(login).toHaveBeenCalledTimes(2);
+    expect(login).toHaveBeenLastCalledWith({ email: 'user@example.com', password: 'password12345' });
+  });
+
   test('blocks submit and shows validation when fields are empty', () => {
     const value = mockAuth();
 
@@ -60,6 +93,22 @@ describe('LoginScreen', () => {
 
     expect(screen.getByTestId('login-error')).toBeTruthy();
     expect(value.login).not.toHaveBeenCalled();
+  });
+
+  test('reports an invalid email from the server on the login email field', async () => {
+    mockAuth({ login: jest.fn().mockRejectedValue(httpError(400, {
+      errors: { email: ['Not a valid email address.'] },
+    })) });
+    render(<LoginScreen />);
+    fillForm();
+    fireEvent.changeText(screen.getByLabelText('Email'), 'invalid');
+    fireEvent.press(screen.getByTestId('login-submit'));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Email chưa hợp lệ/);
+    expect(screen.getByLabelText('Email').props.accessibilityHint).toMatch(/Email chưa hợp lệ/);
+    expect(screen.getByLabelText('Mật khẩu').props.accessibilityHint).toBeUndefined();
+    fireEvent.changeText(screen.getByLabelText('Email'), 'corrected@example.com');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   test('shows a 401 message when the credentials are rejected', async () => {
