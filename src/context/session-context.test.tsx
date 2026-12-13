@@ -5,6 +5,7 @@ import { AppState, Text } from 'react-native';
 import {
   SessionProvider,
   useSession,
+  useSessionClock,
   type SessionContextValue,
   type StartSessionInput,
 } from '@/context/session-context';
@@ -12,6 +13,7 @@ import { SessionClientError } from '@/services/session-error';
 import * as sessionService from '@/services/session-service';
 import * as workItemsService from '@/services/work-items-service';
 import * as sessionAlerts from '@/services/session-alerts';
+import { computeSessionTiming, formatDuration } from '@/services/session-time';
 
 let mockAuthStatus: 'signedIn' | 'signedOut' = 'signedIn';
 
@@ -92,6 +94,14 @@ function renderProvider() {
       <Probe />
     </SessionProvider>
   );
+}
+
+function ElapsedTime() {
+  const { state } = useSession();
+  const now = useSessionClock();
+  if (state.kind !== 'active') return null;
+  const { elapsedSeconds } = computeSessionTiming(state.session, now);
+  return <Text>{formatDuration(elapsedSeconds)}</Text>;
 }
 
 beforeEach(() => {
@@ -370,6 +380,65 @@ describe('SessionProvider event stream', () => {
 
   afterEach(() => {
     jest.useRealTimers();
+  });
+
+  test('resumeDoesNotCreateSecondSession even if another screen requests a start', async () => {
+    currentMock.mockResolvedValue({ ...started, serverNow: '2026-10-20T01:32:24.000Z' });
+    renderProvider();
+    await act(async () => {});
+    expect(captured?.state).toMatchObject({ kind: 'active', session: { sessionId: 's1' } });
+    await act(async () => { await captured?.start({ ...input, workItemId: 'w2' }); });
+    expect(startMock).not.toHaveBeenCalled();
+    expect(scheduleAlertMock).toHaveBeenCalledTimes(1);
+    expect(captured?.state).toMatchObject({ kind: 'active', session: { sessionId: 's1', workItemId: 'w1' } });
+  });
+
+  test('elapsedSurvivesBackground with one shared display clock and one alert', async () => {
+    const addListener = AppState.addEventListener as unknown as jest.Mock;
+    const original = addListener.getMockImplementation();
+    const listeners: ((value: string) => void)[] = [];
+    addListener.mockImplementation((_event, handler) => {
+      listeners.push(handler);
+      return { remove: jest.fn() };
+    });
+    const setSpy = jest.spyOn(globalThis, 'setInterval');
+    const clearSpy = jest.spyOn(globalThis, 'clearInterval');
+    currentMock.mockResolvedValue({ ...started, serverNow: '2026-10-20T01:32:18.000Z' });
+    try {
+      const view = render(
+        <SessionProvider>
+          <Probe />
+          <ElapsedTime />
+          <ElapsedTime />
+        </SessionProvider>
+      );
+      await act(async () => {});
+      expect(view.getAllByText('32:18')).toHaveLength(2);
+      expect(setSpy.mock.calls.filter(([, delay]) => delay === 1000)).toHaveLength(1);
+      act(() => { listeners.forEach(listener => listener('background')); });
+      // A sleeping phone skips interval callbacks. Foreground re-reads the anchor
+      // immediately, even if the current-session refresh fails.
+      jest.setSystemTime(base + 6000);
+      currentMock.mockRejectedValueOnce(new Error('offline'));
+      await act(async () => { listeners.forEach(listener => listener('active')); });
+      expect(view.getAllByText('32:24')).toHaveLength(2);
+      await act(async () => { await jest.advanceTimersByTimeAsync(1000); });
+      expect(view.getAllByText('32:25')).toHaveLength(2);
+      expect(captured?.state).toMatchObject({ kind: 'active', session: {
+        sessionId: 's1', serverStartTime: started.serverStartTime,
+      } });
+      expect(scheduleAlertMock).toHaveBeenCalledTimes(1);
+      expect(startMock).not.toHaveBeenCalled();
+      expect(endMock).not.toHaveBeenCalled();
+      view.unmount();
+      setSpy.mock.calls.forEach(([, delay], i) => {
+        if (delay === 1000) expect(clearSpy).toHaveBeenCalledWith(setSpy.mock.results[i].value);
+      });
+    } finally {
+      setSpy.mockRestore();
+      clearSpy.mockRestore();
+      addListener.mockImplementation(original);
+    }
   });
 
   test('flushes queued events before calling end', async () => {

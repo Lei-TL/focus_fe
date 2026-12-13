@@ -1,5 +1,5 @@
 import type { PropsWithChildren } from 'react';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import type {
@@ -113,6 +113,28 @@ export type SessionContextValue = {
 };
 
 const SessionContext = createContext<SessionContextValue | null>(null);
+const SessionClockContext = createContext<number | null>(null);
+
+// Only the two timer displays subscribe to this value. A tick never invalidates
+// useSession(), so it cannot restart a heartbeat, alert or tab focus effect.
+function SessionClockProvider({ children, running }: PropsWithChildren<{ running: boolean }>) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useLayoutEffect(() => {
+    if (!running) return;
+    const sample = () => setNowMs(Date.now());
+    sample();
+    const interval = setInterval(sample, 1000);
+    return () => clearInterval(interval);
+  }, [running]);
+
+  return <SessionClockContext.Provider value={nowMs}>{children}</SessionClockContext.Provider>;
+}
+
+export function useSessionClock(): number {
+  const nowMs = useContext(SessionClockContext);
+  if (nowMs === null) throw new Error('useSessionClock must be used within a SessionProvider');
+  return nowMs;
+}
 
 function finishedStatus(status: SessionStatus, reason: EndSessionReason): 'Completed' | 'Cancelled' {
   if (status === 'Completed' || status === 'Cancelled') {
@@ -270,7 +292,7 @@ function SessionStateProvider({
 
   const start = useCallback(
     async (input: StartSessionInput) => {
-      if (startRef.current || endRef.current) {
+      if (startRef.current || endRef.current || stateRef.current.kind === 'active') {
         return;
       }
       startRef.current = true;
@@ -802,7 +824,13 @@ function SessionStateProvider({
     ]
   );
 
-  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+  return (
+    <SessionContext.Provider value={value}>
+      <SessionClockProvider running={activeSessionId !== null && events.appState !== 'background'}>
+        {children}
+      </SessionClockProvider>
+    </SessionContext.Provider>
+  );
 }
 
 export function useSession(): SessionContextValue {

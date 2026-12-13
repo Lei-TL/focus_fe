@@ -4,6 +4,6 @@ import { createContext } from 'react';
 // Only the presentation changes on a clock tick, never the monthly snapshot.
 type NightSceneOptions =
   | { sceneMode: 'garden'; sceneHeight: number; windEnabled: boolean }
-  | { sceneMode: 'focus'; sceneHeight: number; progress: number };
+  | { sceneMode: 'focus'; sceneHeight: number; progress: number; windEnabled: boolean };
 
 export const NightSceneContext = createContext<NightSceneOptions | null>(null);

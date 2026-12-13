@@ -1,10 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router';
+import { BottomTabBar, type BottomTabBarProps } from 'expo-router/js-tabs';
 import type { ColorValue } from 'react-native';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { RunningSessionBar } from '@/components/sessions/RunningSessionBar';
 import type { IoniconName } from '@/components/ui/icons';
+import { useSession } from '@/context/session-context';
 import { useAppTheme } from '@/theme/theme-context';
 import { fonts } from '@/theme/tokens';
 
@@ -27,6 +30,19 @@ function TabIcon({ focused, color, outline, filled }: TabIconProps) {
   );
 }
 
+function SessionTabs(props: BottomTabBarProps) {
+  const { state } = useSession();
+  const focusedTab = props.state.routes[props.state.index].name;
+  if (state.kind === 'active' && focusedTab === 'focus') return null;
+
+  return (
+    <>
+      {state.kind === 'active' ? <RunningSessionBar session={state.session} /> : null}
+      <BottomTabBar {...props} />
+    </>
+  );
+}
+
 export default function TabLayout() {
   const { colors } = useAppTheme();
   const narrow = useWindowDimensions().width < 355;
@@ -34,6 +50,7 @@ export default function TabLayout() {
 
   return (
     <Tabs
+      tabBar={props => <SessionTabs {...props} />}
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.primary,

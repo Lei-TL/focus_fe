@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
@@ -21,8 +21,9 @@ import {
 } from '@/services/session-error';
 import { getFocusSession } from '@/services/session-service';
 import { formatDuration, formatSessionStatus } from '@/services/session-time';
+import { useAppTheme } from '@/theme/theme-context';
 import {
-  colors,
+  type AppColors,
   fonts,
   layout,
   radius,
@@ -36,6 +37,7 @@ export const INVALID_SESSION_ID_MESSAGE = 'Mã phiên không hợp lệ. Kiểm 
 // list: the backend still has no GET /sessions, so the only ids the app can show
 // are the ones it received from start/current/end/detail.
 export default function SessionResultScreen() {
+  const { colors, styles } = useDetailTheme();
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
@@ -287,6 +289,7 @@ function TimelineRow({
   value: string;
   testID: string;
 }) {
+  const { colors, styles } = useDetailTheme();
   return (
     <View style={styles.timelineRow}>
       <View style={styles.timelineIcon}>
@@ -300,7 +303,13 @@ function TimelineRow({
   );
 }
 
-const styles = StyleSheet.create({
+function useDetailTheme() {
+  const { colors } = useAppTheme();
+  const styles = useMemo(() => detailStyles(colors), [colors]);
+  return { colors, styles };
+}
+
+const detailStyles = (colors: AppColors) => StyleSheet.create({
   heroTop: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -309,6 +318,7 @@ const styles = StyleSheet.create({
   },
   heroCaption: {
     ...text.caption,
+    color: colors.muted,
     marginTop: spacing.lg,
   },
   heroValue: {
@@ -345,6 +355,7 @@ const styles = StyleSheet.create({
   },
   plannedLabel: {
     ...text.smallMedium,
+    color: colors.muted,
   },
   plannedValue: {
     fontFamily: fonts.bold,
@@ -360,6 +371,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     ...text.h3,
+    color: colors.text,
   },
   timeline: {
     gap: spacing.sm,
@@ -380,6 +392,7 @@ const styles = StyleSheet.create({
   },
   timelineLabel: {
     ...text.smallMedium,
+    color: colors.muted,
     flex: 0,
   },
   timelineValue: {
@@ -407,6 +420,7 @@ const styles = StyleSheet.create({
   },
   timeZoneText: {
     ...text.small,
+    color: colors.muted,
     flex: 1,
   },
   warning: {
@@ -441,6 +455,7 @@ const styles = StyleSheet.create({
   },
   stateText: {
     ...text.small,
+    color: colors.muted,
   },
   error: {
     ...text.bodyMedium,
