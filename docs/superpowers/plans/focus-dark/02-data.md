@@ -12,13 +12,15 @@
 
 ## Global Constraints
 
-Áp dụng các ràng buộc của [kế hoạch tổng](../2026-12-13-focus-dark-mode.md#global-constraints). Mọi task đang ở trạng thái đề xuất. Tên hàm, kiểu, file mới và câu lệnh dưới đây là hướng triển khai khi được giao.
+Áp dụng các ràng buộc của [kế hoạch tổng](../2026-12-13-focus-dark-mode.md#global-constraints). Kế hoạch và A, B, C đã được duyệt. Ngày 13/12/2026, DM09–12 đã triển khai và qua review trên backend. DM13 và DM14 chưa triển khai.
 
-**Đây là đề xuất cần anh duyệt B và C.** DM09–13 dùng đường dẫn từ Focus_Be. DM14 dùng Focus_Fe. Làm tuần tự khi thay đổi cùng module. Endpoint xác thực chủ sở hữu từ token, kiểm tra đầu vào rồi gọi Application. Truy vấn EF ở Infrastructure. Các lớp mới đăng ký theo quy ước hiện có. Giữ tương thích client cũ và không ghi nội dung riêng tư vào log.
+DM09–13 dùng đường dẫn từ Focus_Be. DM14 dùng Focus_Fe. Làm tuần tự khi thay đổi cùng module. Endpoint xác thực chủ sở hữu từ token, kiểm tra đầu vào rồi gọi Application. Truy vấn EF ở Infrastructure. Các lớp mới đăng ký theo quy ước hiện có. Giữ tương thích client cũ và không ghi nội dung riêng tư vào log.
 
 Mỗi thay đổi có schema DB phải kèm cấu hình trong `Sources/Infrastructure/Persistence/Configurations/` đúng module, migration tiến tới trong `Sources/Infrastructure/Migrations/` và `FocusDbContextModelSnapshot.cs`. Thử nâng từ bản cũ trên DB thử nghiệm riêng, kiểm tra dữ liệu cũ và đường khôi phục. Không áp dụng lên DB người dùng trong bước lập kế hoạch.
 
 Sau mỗi task BE, chạy lại test mục tiêu, `dotnet run --project Sources/WebApis -- --export-openapi` theo cấu hình xuất trong `contracts/README.md`, đối chiếu `contracts/openapi.json` rồi chạy `dotnet test Tests/Focus.Tests/Focus.Tests.csproj --filter "FullyQualifiedName~OpenApi|FullyQualifiedName~ArchitectureTests"`. Chỉ nhận khi qua cả hợp đồng, phân tầng và kiểm thử quyền sở hữu. DM14 bàn giao schema cho FE sau khi hợp nhất.
+
+Kết quả kiểm tra nằm trong `Focus_Be/TASKS/DM09_12_REVIEW.md`. Bốn commit backend là `3fd1baa`, `69e746a`, `cc1cc5c`, `b6cf49a`. Bản kiểm tra có phần phân trang cây và lưu tiêu đề đã tồn tại ở máy trước DM09. Để dựng lại từ riêng `b6cf49a` cần kèm `Focus_Be/.codex_tmp/dm09-12/required-local.patch`. Khi làm DM14, dùng hợp đồng tích hợp sau DM13.
 
 ## Review Focus
 
@@ -30,13 +32,13 @@ Sau mỗi task BE, chạy lại test mục tiêu, `dotnet run --project Sources/
 
 **File** — Đổi `Sources/Domain/Entities/WorkItemModule/WorkItem.cs`, `Sources/Application/WorkItemModule/Contracts/{CreateWorkItem,UpdateWorkItem,WorkItemFilter,WorkItemDetail,WorkItemDetailWithLinks}.cs`, `Services/WorkItemApplicationService.cs` và `Abstractions/IWorkItemStore.cs` trong cùng module. Đổi `Sources/Infrastructure/WorkItemModule/Persistence/WorkItemStore.cs`, `Sources/WebApis/Endpoints/WorkItemModule/{Create,Update,List}/`. Test `Tests/Focus.Tests/WorkItem{Create,Update,List,Detail}IntegrationTests.cs`.
 
-**Hợp đồng** — Đề xuất nhóm `devContext` tùy chọn chứa `projectName` (120), `issueKey` (64), `branchName` (255), `filePath` (512), `nextAction` (500), đều chuỗi nullable với giới hạn ký tự trong ngoặc. `contextVersion` dùng chống ghi đè. `GET /work-items?q=&projectName=` giữ lọc status, type, page, pageSize.
+**Hợp đồng** — Nhóm `devContext` tùy chọn chứa `projectName` (120), `issueKey` (64), `branchName` (255), `filePath` (512), `nextAction` (500), đều chuỗi nullable với giới hạn ký tự trong ngoặc. `contextVersion` dùng chống ghi đè. `GET /work-items?q=&projectName=` giữ lọc status, type, page, pageSize.
 
-- [ ] Thêm `SearchBeforePagingAndOwnerScope`, `LegacyUpdateKeepsContext`. Đặt FOC-125 ở trang hai, người khác có mã giống nhau. Tìm theo tiêu đề hoặc mã phải trả đúng một mục của tài khoản hiện tại.
-- [ ] Chạy `dotnet test Tests/Focus.Tests/Focus.Tests.csproj --filter "FullyQualifiedName~WorkItem"`. Xác minh đỏ vì thiếu nhóm trường hoặc lọc sau phân trang.
-- [ ] Thêm migration cho trường tùy chọn, ánh xạ đọc và ghi. Bỏ qua nhóm khi client cũ không gửi, cho xóa giá trị có chủ đích khi gửi nhóm. Kiểm tra phiên bản khi thay ngữ cảnh. Lọc trước khi tính tổng và phân trang, tránh nối chuỗi truy vấn thô.
-- [ ] Chạy lại suite việc. Kiểm tra chuỗi trắng, vượt giới hạn, tiếng Việt, dấu gạch chéo, phiên bản cũ trả 409, sửa trạng thái không xóa ngữ cảnh. Chạy kiểm tra chung và migration nâng cấp.
-- [ ] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: store optional development context and search work items` và bàn giao review.
+- [x] Thêm `SearchBeforePagingAndOwnerScope`, `LegacyUpdateKeepsContext`. Đặt FOC-125 ở trang hai, người khác có mã giống nhau. Tìm theo tiêu đề hoặc mã phải trả đúng một mục của tài khoản hiện tại.
+- [x] Chạy `dotnet test Tests/Focus.Tests/Focus.Tests.csproj --filter "FullyQualifiedName~WorkItem"`. Xác minh đỏ vì thiếu nhóm trường hoặc lọc sau phân trang.
+- [x] Thêm migration cho trường tùy chọn, ánh xạ đọc và ghi. Bỏ qua nhóm khi client cũ không gửi, cho xóa giá trị có chủ đích khi gửi nhóm. Kiểm tra phiên bản khi thay ngữ cảnh. Lọc trước khi tính tổng và phân trang, tránh nối chuỗi truy vấn thô.
+- [x] Chạy lại suite việc. Kiểm tra chuỗi trắng, vượt giới hạn, tiếng Việt, dấu gạch chéo, phiên bản cũ trả 409, sửa trạng thái không xóa ngữ cảnh. Chạy kiểm tra chung và migration nâng cấp.
+- [x] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: store optional development context and search work items` và bàn giao review.
 
 ### DM10 · Đồng bộ kết quả chấm và vị trí lá
 
@@ -44,13 +46,13 @@ Sau mỗi task BE, chạy lại test mục tiêu, `dotnet run --project Sources/
 
 **File** — Đổi `Sources/Domain/Entities/SessionModule/Session.cs`, `Sources/Application/SessionModule/Contracts/{SessionRead,EndSession}.cs`, `Sources/Infrastructure/SessionModule/Persistence/SessionStore.cs`, `Sources/Application/MonthlyTreeModule/Contracts/TreeMonthSnapshot.cs`, `Sources/Infrastructure/MonthlyTreeModule/MonthlyTreeReader.cs`. Test `Tests/Focus.Tests/{SessionDetailIntegrationTests,ScoringSnapshotIntegrationTests,MonthlyTreeIntegrationTests}.cs`.
 
-**Hợp đồng** — Đề xuất end và detail trả `scoringLocalDate`, `treeStatus`, `placement`, `taskTypeAtScoring`, `workItemTitleAtScoring`, `projectNameAtScoring` và `dailyCapApplied`. Dùng cùng nghĩa với TreeSession, ngày và dấu chạm trần có thể chưa biết. TreeSession thêm `serverStartTime` để tránh một truy vấn mỗi lá.
+**Hợp đồng** — End và detail trả `scoringLocalDate`, `treeStatus`, `placement`, `taskTypeAtScoring`, `workItemTitleAtScoring`, `projectNameAtScoring` và `dailyCapApplied`. Dùng cùng nghĩa với TreeSession, ngày và dấu chạm trần có thể chưa biết. TreeSession thêm `serverStartTime` để tránh một truy vấn mỗi lá.
 
-- [ ] Viết `EndDetailTreeAgree`, `ReopeningKeepsOldPlacement` và `CapRequiresEvidence`. Ca phiên hợp lệ còn 0 giây do trần, 0 giây khi hủy, chưa chấm, qua nửa đêm cuối tháng và dự án đổi tên sau chấm.
-- [ ] Chạy `dotnet test Tests/Focus.Tests/Focus.Tests.csproj --filter "FullyQualifiedName~ScoringSnapshotIntegrationTests|FullyQualifiedName~MonthlyTree|FullyQualifiedName~SessionDetail"`. Xác nhận thiếu ngày, vị trí và dấu trần ở hợp đồng hiện tại.
-- [ ] Chụp projectName vào cột nullable khi chấm, dùng dữ liệu đã lưu cho tên và loại việc. Dùng chung phép ánh xạ trạng thái cây. Theo công thức M4 hiện tại, trả dấu trần khi đã xác nhận hợp lệ và số giây được tính bị cắt so với hiệu lực. Nếu không xác định được phiên bản hoặc thiếu dữ kiện, trả null. Không thêm cờ vào ScoringFlags và không chấm lại.
-- [ ] So sánh end tại lúc đóng với detail và tháng cùng thời điểm. Sau đóng việc, detail phản ánh vị trí mới. Thử lại cả `Scoring`, `SessionTimeout`, migration cũ và tổng `growthDelta` không đổi. Không gán dự án hiện tại cho phiên cũ.
-- [ ] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: expose stored scoring and leaf placement on session reads` và bàn giao review.
+- [x] Viết `EndDetailTreeAgree`, `ReopeningKeepsOldPlacement` và `CapRequiresEvidence`. Ca phiên hợp lệ còn 0 giây do trần, 0 giây khi hủy, chưa chấm, qua nửa đêm cuối tháng và dự án đổi tên sau chấm.
+- [x] Chạy `dotnet test Tests/Focus.Tests/Focus.Tests.csproj --filter "FullyQualifiedName~ScoringSnapshotIntegrationTests|FullyQualifiedName~MonthlyTree|FullyQualifiedName~SessionDetail"`. Xác nhận thiếu ngày, vị trí và dấu trần ở hợp đồng hiện tại.
+- [x] Chụp projectName vào cột nullable khi chấm, dùng dữ liệu đã lưu cho tên và loại việc. Dùng chung phép ánh xạ trạng thái cây. Theo công thức M4 hiện tại, trả dấu trần khi đã xác nhận hợp lệ và số giây được tính bị cắt so với hiệu lực. Nếu không xác định được phiên bản hoặc thiếu dữ kiện, trả null. Không thêm cờ vào ScoringFlags và không chấm lại.
+- [x] So sánh end tại lúc đóng với detail và tháng cùng thời điểm. Sau đóng việc, detail phản ánh vị trí mới. Thử lại cả `Scoring`, `SessionTimeout`, migration cũ và tổng `growthDelta` không đổi. Không gán dự án hiện tại cho phiên cũ.
+- [x] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: expose stored scoring and leaf placement on session reads` và bàn giao review.
 
 ### DM11 · Ghi nhanh và bàn giao có thể lưu lại an toàn
 
@@ -58,13 +60,13 @@ Sau mỗi task BE, chạy lại test mục tiêu, `dotnet run --project Sources/
 
 **File** — Tạo `Sources/Application/SessionModule/Contracts/SessionNotes.cs`, `Sources/WebApis/Endpoints/SessionModule/Notes/` và `Tests/Focus.Tests/SessionNotesIntegrationTests.cs`. Đổi `Sources/Domain/Entities/SessionModule/Session.cs`, `Sources/Application/SessionModule/{Contracts/SessionRead,Abstractions/ISessionStore,Services/SessionApplicationService}.cs`, `Sources/Infrastructure/SessionModule/Persistence/SessionStore.cs`.
 
-**Hợp đồng** — `PUT /sessions/{id}/notes` nhận `quickNote`, `done`, `nextAction`, `version` và `contextVersion` khi đổi bước. Giới hạn đề xuất 2000 / 2000 / 500 ký tự. Trả ghi chú và phiên bản mới, đọc lại qua detail. Ghi nhanh chỉ thay quickNote. Lưu bàn giao của phiên hoàn tất gần nhất cập nhật cả nextAction hiện hành của việc trong một giao dịch.
+**Hợp đồng** — `PUT /sessions/{id}/notes` nhận `quickNote`, `done`, `nextAction`, `version` và `contextVersion` khi đổi bước. Giới hạn 2000 / 2000 / 500 ký tự. Trả ghi chú và phiên bản mới, đọc lại qua detail. Ghi nhanh chỉ thay quickNote. Lưu bàn giao của phiên hoàn tất gần nhất cập nhật cả nextAction hiện hành của việc trong một giao dịch.
 
-- [ ] Thêm `RetryDoesNotDuplicateHandoff`, `OldSessionCannotReplaceNextAction`, `ForeignOwnerRejected`. Kiểm tra PUT trùng nội dung, hai thiết bị và chỉnh việc sau khi mở form.
-- [ ] Chạy `dotnet test Tests/Focus.Tests/Focus.Tests.csproj --filter "FullyQualifiedName~SessionNotesIntegrationTests"`. Xác nhận không có endpoint lưu chú thích.
-- [ ] Thêm cột và phiên bản cho ghi chú. Phân biệt bỏ qua trường với chủ động xóa. Chỉ chấp nhận bàn giao khi phiên đã hoàn tất, không cho phiên cũ ghi đè bước hiện tại. Gửi trùng cùng nội dung trả kết quả đã lưu. Dữ liệu đã đổi trả 409 để người dùng chọn, không sửa bảng điểm hoặc gửi lại end.
-- [ ] Thử lại test và kiểm tra bản nháp ở phiên đang chạy, phiên hủy, ghi chú rỗng, giới hạn, đọc chéo tài khoản và lỗi giữa hai lần ghi. Xác nhận giao dịch không dở dang.
-- [ ] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: save session notes and handoffs with conflict detection` và bàn giao review.
+- [x] Thêm `RetryDoesNotDuplicateHandoff`, `OldSessionCannotReplaceNextAction`, `ForeignOwnerRejected`. Kiểm tra PUT trùng nội dung, hai thiết bị và chỉnh việc sau khi mở form.
+- [x] Chạy `dotnet test Tests/Focus.Tests/Focus.Tests.csproj --filter "FullyQualifiedName~SessionNotesIntegrationTests"`. Xác nhận không có endpoint lưu chú thích.
+- [x] Thêm cột và phiên bản cho ghi chú. Phân biệt bỏ qua trường với chủ động xóa. Chỉ chấp nhận bàn giao khi phiên đã hoàn tất, không cho phiên cũ ghi đè bước hiện tại. Gửi trùng cùng nội dung trả kết quả đã lưu. Dữ liệu đã đổi trả 409 để người dùng chọn, không sửa bảng điểm hoặc gửi lại end.
+- [x] Thử lại test và kiểm tra bản nháp ở phiên đang chạy, phiên hủy, ghi chú rỗng, giới hạn, đọc chéo tài khoản và lỗi giữa hai lần ghi. Xác nhận giao dịch không dở dang.
+- [x] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: save session notes and handoffs with conflict detection` và bàn giao review.
 
 ### DM12 · Nguồn phiên gần nhất và lịch sử phân trang
 
@@ -74,11 +76,11 @@ Sau mỗi task BE, chạy lại test mục tiêu, `dotnet run --project Sources/
 
 **Hợp đồng** — `GET /sessions?from=&to=&workItemId=&status=&cursor=&pageSize=` trả `items`, `nextCursor` và `unknownDateCount`. Chỉ phiên đã đóng. Mỗi dòng có ID phiên, việc, giờ, ngày chấm, tiêu đề, trạng thái, số giây và các trường cần cho ghi chú gần nhất. Workspace dùng `status=Completed&pageSize=1`, chi tiết việc thêm workItemId.
 
-- [ ] Viết `StableCursorWithTiedEndTimes`, `MonthBoundaryUsesStoredDate`, `LatestCompletedSkipsCancelled`. Hai tài khoản, hai phiên cùng giờ, kỳ 30/11–06/12, một ngày chấm trống.
-- [ ] Chạy `dotnet test Tests/Focus.Tests/Focus.Tests.csproj --filter "FullyQualifiedName~SessionHistoryIntegrationTests"`. Mong đợi đỏ khi chưa có danh sách.
-- [ ] Lọc theo chủ sở hữu và khoảng ngày chấm bao gồm hai đầu. Sắp giảm dần theo giờ kết thúc và ID. Cursor gắn với bộ lọc, giới hạn 1–100, mặc định 20. Ngày chưa biết xuất hiện khi xem tất cả, tách số lượng khỏi tổng theo kỳ. Không lẫn `/sessions/current`.
-- [ ] Duyệt hai trang có thêm phiên mới, không trùng ID. Thử cursor sai bộ lọc, khoảng ngược, lọc việc người khác, không có phiên và truy vấn gần nhất. Kiểm tra số truy vấn không tăng theo số dòng.
-- [ ] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: add owner-scoped session history and latest lookup` và bàn giao review.
+- [x] Viết `StableCursorWithTiedEndTimes`, `MonthBoundaryUsesStoredDate`, `LatestCompletedSkipsCancelled`. Hai tài khoản, hai phiên cùng giờ, kỳ 30/11–06/12, một ngày chấm trống.
+- [x] Chạy `dotnet test Tests/Focus.Tests/Focus.Tests.csproj --filter "FullyQualifiedName~SessionHistoryIntegrationTests"`. Mong đợi đỏ khi chưa có danh sách.
+- [x] Lọc theo chủ sở hữu và khoảng ngày chấm bao gồm hai đầu. Sắp giảm dần theo giờ kết thúc và ID. Cursor gắn với bộ lọc, giới hạn 1–100, mặc định 20. Ngày chưa biết xuất hiện khi xem tất cả, tách số lượng khỏi tổng theo kỳ. Không lẫn `/sessions/current`.
+- [x] Duyệt hai trang có thêm phiên mới, không trùng ID. Thử cursor sai bộ lọc, khoảng ngược, lọc việc người khác, không có phiên và truy vấn gần nhất. Kiểm tra số truy vấn không tăng theo số dòng.
+- [x] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: add owner-scoped session history and latest lookup` và bàn giao review.
 
 ### DM13 · Thống kê tuần theo ngày, loại và dự án
 
