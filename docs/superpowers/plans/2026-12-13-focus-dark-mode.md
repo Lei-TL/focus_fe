@@ -1,6 +1,6 @@
 # Focus Dark Mode · Implementation Plan
 
-> **For agentic workers** — Khi anh giao triển khai, dùng `subagent-driven-development` theo từng task và quy trình review của dự án. Đánh dấu `- [ ]` theo bằng chứng. Kế hoạch và ba phương án A, B, C đã được duyệt. Đợt đầu gồm DM01–04.
+> **For agentic workers** — Khi anh giao triển khai, dùng `subagent-driven-development` theo từng task và quy trình review của dự án. Đánh dấu `- [ ]` theo bằng chứng. Kế hoạch và ba phương án A, B, C đã được duyệt. Đã triển khai hai đợt DM01–04 và DM05–08.
 
 **Goal** — Đưa 27 khung đã duyệt vào ứng dụng để một lập trình viên có thể tiếp tục đúng việc, tập trung, ghi lại bước kế tiếp và thấy cây tháng thay đổi theo phiên thật.
 
@@ -8,7 +8,7 @@
 
 **Tech Stack** — Expo SDK 58, React Native 0.88, TypeScript, Skia 2.14, SVG, Jest, .NET 10, FastEndpoints, EF Core, PostgreSQL.
 
-**Spec** — [Thiết kế đã duyệt và bản đồ 27 khung](../../design/FOCUS_DARK_MODE.md) · 13/12/2026 · **Đã duyệt. Mốc 1 đã qua kiểm tra trên Expo Web**.
+**Spec** — [Thiết kế đã duyệt và bản đồ 27 khung](../../design/FOCUS_DARK_MODE.md) · 13/12/2026 · **Đã duyệt. Mốc 1 và 2 đã qua kiểm tra trên Expo Web**.
 
 ## Năm mốc, 25 task và 27 khung cần đối chiếu
 

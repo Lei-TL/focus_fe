@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-Áp dụng các ràng buộc của [kế hoạch tổng](../2026-12-13-focus-dark-mode.md#global-constraints). Kế hoạch và A, B, C đã được duyệt. Anh đã giao DM01–04, các mục từ DM05 chưa triển khai trong đợt này.
+Áp dụng các ràng buộc của [kế hoạch tổng](../2026-12-13-focus-dark-mode.md#global-constraints). Kế hoạch và A, B, C đã được duyệt. Đã triển khai tới DM08. Mốc 1 và 2 đạt trên Expo Web. Các bước cần máy thật còn để mở.
 
 Đường dẫn tương đối từ Focus_Fe. `src/app` chỉ chứa route. Ký hiệu `{A,B}` liệt kê file cùng thư mục. Với task có mã, viết ca đỏ trước, xác nhận đúng nguyên nhân, sửa tối thiểu, chạy lại chính lệnh kiểm thử tới khi đạt. Chạy `npm run typecheck` và `.\node_modules\.bin\eslint.cmd src` trước khi bàn giao. Mỗi màn cần ảnh 390×844 và kiểm tra 320×568, 360×640, bàn phím, cỡ chữ lớn, đọc màn hình. Chỉ stage đúng file thuộc task. Không tự nhận các thay đổi sẵn có.
 
@@ -84,6 +84,12 @@
 - [x] Chạy lại test. Giao bảng 5 dáng cùng seed từ mầm tới trưởng thành và ảnh thật 03B / 05A cạnh tranh, video gió bật/tắt. Kiểm tra cuống nối liên tục ở biên dao động. Tách sai khác hình ảnh khỏi thao tác sẽ làm sau.
 - [x] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: grow the monthly vine in the night window scene` và bàn giao review.
 
+### Kết quả mốc 2 ngày 13/12/2026
+
+- DM05 `d165c3d`, DM06 `d0f5acb`, DM07 `d380237`, DM08 `43b6007`. Đã kiểm tra trên bản tích hợp cùng phần cục bộ DM01–04. Có 7 tệp chồng thay đổi cũ, giữ phần ghép tại `.codex_tmp/dm05-08-integration.patch`. Checkout Git riêng vẫn thiếu nguồn chạy.
+- Tạo tài khoản, đăng nhập và tạo việc qua API thật trên máy. Đặt 25 phút, thu gọn, đổi tab, mở lại cùng phiên, kết thúc sớm ở 14 phút 44 giây. M4 ghi 13 phút 07 giây được tính, chất lượng 96%, có cờ thiếu tín hiệu định kỳ. Vườn hiển thị 1 lá đang chờ công việc đóng. Tài khoản thứ hai mặc định 50 phút, hủy phiên ghi 0 tăng trưởng.
+- Đã sửa và kiểm tra lại màu chữ nền sáng, vị trí lỗi email, thử lại việc từng đóng, chọn việc ngoài trang đầu và lời nhắc ở Vườn khi đang chạy. TypeScript, ESLint, 667/667 kiểm thử trên 69 bộ và đồ họa 3/3 đạt. Expo đã đóng gói cho Web, Android và iOS. Chưa xác minh trên thiết bị thật.
+
 ### DM05 · Bốn tab, Hồ sơ và tùy chọn
 
 **Đầu vào** — DM04 và mục A · FE · 07C.
@@ -92,11 +98,11 @@
 
 **Hợp đồng** — `readPreferences(userId: string)` trả theme, thời lượng người dùng chọn, gió và giảm chuyển động. Ưu tiên phút chọn cho phiên → cài đặt riêng trên máy → lần start thành công gần nhất của tài khoản → hồ sơ → 50. Dữ liệu cũ không định danh không gán sang tài khoản mới.
 
-- [ ] Viết `fourTabsAndProtectedProfile`, `switchAccountDuringRead`, `systemReduceMotionWins`. User A chọn 25, B mặc định 50. Trả chậm A không đổi màn B.
-- [ ] Chạy `.\node_modules\.bin\jest.cmd --runInBand --testPathPatterns="profile|duration-preference"`. Mong đợi đỏ vì còn tab thứ năm và khóa phút chung.
-- [ ] Dùng đường dẫn tabs cũ với nhãn trong đặc tả. Chuyển liên kết Hồ sơ sang avatar. Hiển thị múi giờ tài khoản chỉ đọc. Kết hợp giảm chuyển động của máy hoặc của app trước khi áp dụng lựa chọn gió. Giữ retry đăng xuất và xóa trạng thái phiên đúng tài khoản.
-- [ ] Chạy lại test và mở lại app, kiểm tra liên kết cũ, back, đổi tài khoản, mất kết nối, trạng thái sáng theo hệ thống và hiệu lực tắt gió.
-- [ ] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: simplify navigation and scope preferences to each account` và bàn giao review.
+- [x] Viết `fourTabsAndProtectedProfile`, `switchAccountDuringRead`, `systemReduceMotionWins`. User A chọn 25, B mặc định 50. Trả chậm A không đổi màn B.
+- [x] Chạy `.\node_modules\.bin\jest.cmd --runInBand --testPathPatterns="profile|duration-preference"`. Mong đợi đỏ vì còn tab thứ năm và khóa phút chung.
+- [x] Dùng đường dẫn tabs cũ với nhãn trong đặc tả. Chuyển liên kết Hồ sơ sang avatar. Hiển thị múi giờ tài khoản chỉ đọc. Kết hợp giảm chuyển động của máy hoặc của app trước khi áp dụng lựa chọn gió. Giữ retry đăng xuất và xóa trạng thái phiên đúng tài khoản.
+- [x] Chạy lại test và mở lại app, kiểm tra liên kết cũ, back, đổi tài khoản, mất kết nối, trạng thái sáng theo hệ thống và hiệu lực tắt gió.
+- [x] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: simplify navigation and scope preferences to each account` và bàn giao review.
 
 ### DM06 · Chào mừng, đăng ký và đăng nhập
 
@@ -106,11 +112,12 @@
 
 **Hợp đồng** — `auth-context.tsx` vẫn quyết định đăng nhập. Khách mở welcome, đăng ký thành công đi tới đăng nhập mang theo email. Tài khoản đã vào đi thẳng Workspace hoặc luồng phục hồi hiện có.
 
-- [ ] Viết `signedInSkipsWelcome`, `registerPreservesEmailOnly`. Kiểm tra mật khẩu 11/12 ký tự, lỗi email đã dùng, màn 320×568 đang nhập.
-- [ ] Chạy `.\node_modules\.bin\jest.cmd --runInBand --testPathPatterns="welcome|login|register"`. Mong đợi đỏ ở màn chào và chuyển hướng mới.
-- [ ] Ghép cảnh mầm cây, hai hành động vào app và biểu mẫu tối có nhãn. Giữ validation, trạng thái đang gửi và lỗi mạng có nút thử lại. Không đưa mật khẩu vào URL.
-- [ ] Chạy lại test. Thử đăng ký, đăng nhập, mở lại app đã có token, hết token, lỗi khi khởi tạo và đăng xuất. Bàn phím không che trường đang lỗi.
-- [ ] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: introduce the night welcome and sign-in flow` và bàn giao review.
+- [x] Viết `signedInSkipsWelcome`, `registerPreservesEmailOnly`. Kiểm tra mật khẩu 11/12 ký tự, lỗi email đã dùng, màn 320×568 đang nhập.
+- [x] Chạy `.\node_modules\.bin\jest.cmd --runInBand --testPathPatterns="welcome|login|register"`. Mong đợi đỏ ở màn chào và chuyển hướng mới.
+- [x] Ghép cảnh mầm cây, hai hành động vào app và biểu mẫu tối có nhãn. Giữ validation, trạng thái đang gửi và lỗi mạng có nút thử lại. Không đưa mật khẩu vào URL.
+- [x] Chạy lại test. Thử đăng ký, đăng nhập, mở lại app đã có token, hết token, lỗi khi khởi tạo và đăng xuất. Đã kiểm tra bố cục web ở 320×568.
+- [ ] Xác nhận bàn phím ảo không che trường đang lỗi và đọc màn hình trên thiết bị thật.
+- [x] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: introduce the night welcome and sign-in flow` và bàn giao review.
 
 ### DM07 · Chuẩn bị phiên và chọn thời lượng
 
@@ -120,11 +127,11 @@
 
 **Hợp đồng** — `DurationSheet({minutes, onApply, onDismiss})` trả số phút nguyên. `minutesToPlannedSeconds` chỉ dùng khi gọi `start(input: StartSessionInput)`.
 
-- [ ] Viết `applyDoesNotStart`, `cancelKeepsSelection` và ca 14, 15, 25, 50, 90, 91. Với 50, kỳ vọng đúng 3000 giây khi bấm bắt đầu.
-- [ ] Chạy `.\node_modules\.bin\jest.cmd --runInBand --testPathPatterns="StartSessionPanel|session-time"`. Mong đợi đỏ khi chưa có sheet, chưa tách Áp dụng khỏi Bắt đầu.
-- [ ] Đặt 25/50/90 và tùy chỉnh 15–90. Báo lỗi giá trị nhập sai. Giữ số phút khi đổi việc. Chặn thao tác kép, việc đã đóng, đang phục hồi hoặc đã có phiên.
-- [ ] Chạy lại test, thử chuyển việc, hủy sheet, start lỗi và 409. Chỉ nhớ thời lượng sau lần start thành công.
-- [ ] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: separate duration selection from starting a session` và bàn giao review.
+- [x] Viết `applyDoesNotStart`, `cancelKeepsSelection` và ca 14, 15, 25, 50, 90, 91. Với 50, kỳ vọng đúng 3000 giây khi bấm bắt đầu.
+- [x] Chạy `.\node_modules\.bin\jest.cmd --runInBand --testPathPatterns="StartSessionPanel|session-time"`. Mong đợi đỏ khi chưa có sheet, chưa tách Áp dụng khỏi Bắt đầu.
+- [x] Đặt 25/50/90 và tùy chỉnh 15–90. Báo lỗi giá trị nhập sai. Giữ số phút khi đổi việc. Chặn thao tác kép, việc đã đóng, đang phục hồi hoặc đã có phiên.
+- [x] Chạy lại test, thử chuyển việc, hủy sheet, start lỗi và 409. Chỉ nhớ thời lượng sau lần start thành công.
+- [x] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: separate duration selection from starting a session` và bàn giao review.
 
 ### DM08 · Đồng hồ, thu gọn và trở lại phiên
 
@@ -134,8 +141,9 @@
 
 **Hợp đồng** — `computeSessionTiming(anchor, deviceNowMs)` trả `elapsedSeconds`, `remainingSeconds` và `overtimeSeconds`. Thanh thu gọn dùng cùng state, `resume`, `checkCurrent` và ID từ provider.
 
-- [ ] Viết `resumeDoesNotCreateSecondSession`, `elapsedSurvivesBackground`. Kiểm tra 32:18, 32:24 → 32:25, 50:00 và 50:01. Kỳ vọng 0 lệnh end khi chạm mục tiêu.
-- [ ] Chạy `.\node_modules\.bin\jest.cmd --runInBand --testPathPatterns="focus.test|session-context|session-time"`. Mong đợi đỏ ở cách đếm ngược cũ và thiếu thanh thu gọn.
-- [ ] Hiển thị thời gian trôi qua từ mốc server kèm mục tiêu và trạng thái vượt. Chỉ một nguồn heartbeat, cảnh báo, trạng thái và bộ đếm. Giữ logic khôi phục sau chạy nền. Thanh thu gọn không che điều hướng hoặc xuất hiện trùng trong phiên.
-- [ ] Chạy lại test. Quay video thu gọn, chuyển tab, khóa và mở lại, xác minh ID không đổi. Trên màn thấp, thấy thời gian và các hành động quan trọng. Ghi nhanh hoàn thiện ở DM18.
-- [ ] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: keep the running session visible across tabs` và bàn giao review.
+- [x] Viết `resumeDoesNotCreateSecondSession`, `elapsedSurvivesBackground`. Kiểm tra 32:18, 32:24 → 32:25, 50:00 và 50:01. Kỳ vọng 0 lệnh end khi chạm mục tiêu.
+- [x] Chạy `.\node_modules\.bin\jest.cmd --runInBand --testPathPatterns="focus.test|session-context|session-time"`. Mong đợi đỏ ở cách đếm ngược cũ và thiếu thanh thu gọn.
+- [x] Hiển thị thời gian trôi qua từ mốc server kèm mục tiêu và trạng thái vượt. Chỉ một nguồn heartbeat, cảnh báo, trạng thái và bộ đếm. Giữ logic khôi phục sau chạy nền. Thanh thu gọn không che điều hướng hoặc xuất hiện trùng trong phiên.
+- [x] Chạy lại test. Ghi lại thao tác thu gọn, chuyển tab, tải lại và xác minh ID không đổi trên web. Trên màn thấp, thấy thời gian và các hành động quan trọng. Ghi nhanh hoàn thiện ở DM18.
+- [ ] Khóa và mở lại máy thật, xác nhận đồng hồ, ID và thông báo khi chạy nền.
+- [x] Hoàn tất kiểm tra chung, commit riêng với thông điệp `feat: keep the running session visible across tabs` và bàn giao review.
