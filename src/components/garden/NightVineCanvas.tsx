@@ -1,15 +1,17 @@
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, PixelRatio, Text, View } from 'react-native';
+import { ActivityIndicator, PixelRatio, Pressable, Text, View } from 'react-native';
 import { Canvas, FilterMode, MipmapMode, ColorMatrix, DashPathEffect, Group, Image, LinearGradient, Oval, Path, Skia, vec, type SkImage } from '@shopify/react-native-skia';
 
 import { nightAssets } from './night-assets';
+import { layoutNightClusters } from './night-cluster-layout';
+import type { GardenClusterOptions } from './NightSceneContext';
 import { makeNightVine, nightViewport, petioleCurve, temporaryLeaf, type NightLeaf, type NightVine } from './night-vine-geometry';
 import type { SkiaTreePreviewProps } from './SkiaTreePreview';
 import TreeWind from './TreeWind';
 import { useSafeSkiaImage } from './use-safe-skia-image';
 import { vinePoint, type VinePoint } from './vine-lsystem';
 
-type Props = SkiaTreePreviewProps & {
+type Props = SkiaTreePreviewProps & GardenClusterOptions & {
   sceneMode?: 'focus' | 'garden';
   sceneHeight?: number;
   progress?: number;
@@ -235,9 +237,40 @@ function Foliage({ tree, bands, atlas, color }: {
   </Group>;
 }
 
+function ClusterButtons({ clusters, onOpenSessions, workItemTitles }: GardenClusterOptions & {
+  clusters: ReturnType<typeof layoutNightClusters>;
+}) {
+  return clusters.map(({ leaf, x, y, size, diameter }, index) => {
+    const count = leaf.memberIds.length;
+    const title = workItemTitles?.get(leaf.workItemId);
+    const status = leaf.kind === 'withered' ? 'đã hủy' : 'hợp lệ';
+    const place = leaf.placement === 'pending' ? 'vùng chờ' : 'trên nhánh';
+    const borderColor = leaf.kind === 'withered' ? '#D5A667' : leaf.placement === 'pending' ? '#89BFDD' : '#88BFB1';
+    return <Pressable key={leaf.id} testID={`night-cluster-${leaf.id}`}
+      accessibilityRole="button" disabled={!onOpenSessions}
+      accessibilityLabel={`Nhóm ${index + 1}, ${count} phiên ${status}, ${place}${title ? ', ' + title : ''}`}
+      accessibilityHint="Mở danh sách phiên trong nhóm"
+      onPress={() => onOpenSessions?.([...leaf.memberIds])}
+      style={{
+        position: 'absolute', left: x - size / 2, top: y - size / 2, width: size, height: size,
+        alignItems: 'center', justifyContent: 'center',
+      }}>
+      {({ pressed }) => <View style={{
+        width: diameter, height: diameter, borderRadius: diameter / 2, borderWidth: 1, borderColor,
+        backgroundColor: pressed ? '#2B5771' : '#10263BF2', alignItems: 'center', justifyContent: 'center',
+      }}>
+        <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={{
+          color: '#F2FAFF', fontSize: count >= 100 ? 11 : 12, lineHeight: 15, fontWeight: '700',
+          fontVariant: ['tabular-nums'], includeFontPadding: false,
+        }}>{count}</Text>
+      </View>}
+    </Pressable>;
+  });
+}
+
 export default function NightVineCanvas({
   geometry, identity, sessionTypes, sessionQualities, color, groupedLeaves, fallback,
-  sceneMode = 'garden', sceneHeight = 400, progress, windEnabled = true,
+  sceneMode = 'garden', sceneHeight = 400, progress, windEnabled = true, onOpenSessions, workItemTitles,
 }: Props) {
   const [width, setWidth] = useState(0);
   const background = useSafeSkiaImage(nightAssets.window);
@@ -246,6 +279,11 @@ export default function NightVineCanvas({
   const tree = useMemo(() => makeNightVine(geometry, identity, sessionTypes, sessionQualities, groupedLeaves),
     [geometry, identity, sessionTypes, sessionQualities, groupedLeaves]);
   const bands = useMemo(() => stemBands(tree), [tree]);
+  // Stage one can compact its own leaves even below the garden's density limit.
+  const canOpenGroups = sceneMode === 'garden' && Boolean(onOpenSessions);
+  const clusters = useMemo(() => canOpenGroups ? layoutNightClusters(tree, width, sceneHeight) : null,
+    [tree, width, sceneHeight, canOpenGroups]);
+  const interactive = Boolean(clusters?.length);
   const growth = temporaryLeaf(tree, sceneMode, progress);
   const { rootX, rootY, scale, potWidth } = nightViewport(tree, sceneMode, width, sceneHeight);
   const transform = [{ translateX: rootX }, { translateY: rootY }, { scale }];
@@ -257,13 +295,14 @@ export default function NightVineCanvas({
   }
   const moving = atlas.image && width > 0 ? (
     <View style={frame}>
-      <Canvas style={frame}>
+      <Canvas style={frame} pointerEvents="none">
         <Group transform={transform}>
           <Foliage tree={tree} bands={bands} atlas={atlas.image} color={color} />
           {growth ? <Growth leaf={growth} /> : null}
         </Group>
       </Canvas>
-      {tree.leaves.filter(leaf => leaf.memberIds.length > 1).map(leaf => (
+      {clusters ? <ClusterButtons clusters={clusters} onOpenSessions={onOpenSessions} workItemTitles={workItemTitles} />
+        : tree.leaves.filter(leaf => leaf.memberIds.length > 1).map(leaf => (
         <Text key={leaf.id} style={{
           position: 'absolute', left: rootX + leaf.base.x * scale - 9, top: rootY + leaf.base.y * scale - 9,
           minWidth: 18, lineHeight: 18, borderRadius: 9, overflow: 'hidden', textAlign: 'center',
@@ -275,9 +314,10 @@ export default function NightVineCanvas({
   return <View testID="skia-tree-preview" style={{ width: '100%', height: sceneHeight, justifyContent: 'center' }}
     onLayout={event => setWidth(event.nativeEvent.layout.width)}>
     {width > 0 && background.image && pot.image && atlas.image ? (
-      <View testID="skia-tree-stage" accessible accessibilityRole="image" accessibilityLabel="Cây leo của tháng"
+      <View testID="skia-tree-stage" accessible={!interactive} accessibilityRole={interactive ? undefined : 'image'}
+        accessibilityLabel={interactive ? undefined : 'Cây leo của tháng'}
         style={{ ...frame, overflow: 'hidden' }}>
-        <Canvas style={frame}>
+        <Canvas style={frame} pointerEvents="none">
           <Image sampling={textureSampling()} image={background.image} fit="fill" x={close ? -width * 0.51 : 0} y={close ? -sceneHeight * 0.48 : 0}
             width={close ? width * 1.82 : width} height={close ? sceneHeight * 2.23 : sceneHeight} />
           {!close ? <Group transform={[{ translateX: rootX }, { translateY: rootY }]}>
@@ -294,16 +334,20 @@ export default function NightVineCanvas({
           {windEnabled ? <TreeWind width={width} height={sceneHeight} rootY={rootY}
             crownHeight={tree.height * scale}>{moving}</TreeWind> : moving}
         </View>
-        <Canvas style={layer}>
-          {tree.stake && bands.rear ? <Group transform={transform}>
-            <Group clip={bands.rear}><Bamboo height={tree.height} /></Group>
-          </Group> : null}
-          {!close ? <Group transform={[{ translateX: rootX }, { translateY: rootY }, { scale: potWidth / 1010 }]}>
-            <Group clip={{ x: -180, y: 16, width: 360, height: 80 }}>
-              <Image sampling={textureSampling()} image={pot.image} x={-627} y={-205} width={1254} height={1254} fit="fill" />
-            </Group>
-          </Group> : null}
-        </Canvas>
+        {/* Skia's web View only forwards style. Disable the whole RN layer
+            so the foreground can never take a press meant for a count. */}
+        <View testID="night-vine-front" pointerEvents="none" style={layer}>
+          <Canvas style={frame}>
+            {tree.stake && bands.rear ? <Group transform={transform}>
+              <Group clip={bands.rear}><Bamboo height={tree.height} /></Group>
+            </Group> : null}
+            {!close ? <Group transform={[{ translateX: rootX }, { translateY: rootY }, { scale: potWidth / 1010 }]}>
+              <Group clip={{ x: -180, y: 16, width: 360, height: 80 }}>
+                <Image sampling={textureSampling()} image={pot.image} x={-627} y={-205} width={1254} height={1254} fit="fill" />
+              </Group>
+            </Group> : null}
+          </Canvas>
+        </View>
       </View>
     ) : <ActivityIndicator accessibilityLabel="Đang tải hình cây tháng" color="#9AD7FF" />}
   </View>;

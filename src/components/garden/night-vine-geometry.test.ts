@@ -27,6 +27,28 @@ test('sameSeedSameVine across session order and distinct neighbouring Int64 seed
   expect(renderScene({ ...input, seed: '9223372036854775807' }).axis).not.toEqual(tree.axis);
 });
 
+test('grouping keeps every drawable session once and the original representative score and placement', () => {
+  const data = snapshot(145000, 58, 9);
+  for (const session of data.sessions.slice(0, 3)) session.status = 'cancelled';
+  data.sessions[3].placement = 'pending';
+  data.sessions[56].status = 'unknown';
+  data.sessions[57].status = 'invalid';
+  const types = new Map(data.sessions.map(session => [session.sessionId, 'Testing']));
+  const qualities = new Map(data.sessions.map(session => [session.sessionId, session.qualityScore]));
+  const geometry = generateMonthlyTree(data);
+  const tree = makeNightVine(geometry, data, types, qualities, true);
+  expect(tree.leaves).toHaveLength(13);
+  expect(tree.leaves.flatMap(leaf => leaf.memberIds).sort()).toEqual(geometry.leaves.map(leaf => leaf.sessionId));
+  for (const leaf of tree.leaves) {
+    const first = geometry.leaves.find(item => item.sessionId === leaf.id)!;
+    expect(leaf.quality).toBe(first.kind === 'valid' ? qualities.get(leaf.id) : null);
+    expect(leaf.opacity).toBe(first.opacity);
+    expect(leaf.taskType).toBe('Testing');
+    expect(leaf.memberIds).toEqual(geometry.leaves.filter(item => item.workItemId === first.workItemId
+      && item.placement === leaf.placement && item.kind === leaf.kind).map(item => item.sessionId));
+  }
+});
+
 test('fiveGrowthStages keep the garden soil and pot fixed and leaf bases connected', () => {
   const stages = [[2400, 2, 1], [9000, 5, 2], [28000, 9, 3], [85000, 16, 4], [205000, 26, 6]];
   const trees = stages.map(([credit, leaves, jobs]) => renderScene(snapshot(credit, leaves, jobs)));

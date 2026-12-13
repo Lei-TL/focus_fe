@@ -108,7 +108,7 @@ function shootGroups(geometry: MonthlyTreeGeometry, compact: boolean) {
   };
 }
 
-function bladeFootprint({ base, angle, side, length, width }: Blade) {
+export function bladeFootprint({ base, angle, side, length, width }: Blade) {
   return [0.32, 0.65].map(t => ({
     x: base.x + side * length * t * Math.cos(angle),
     y: base.y + length * t * Math.sin(angle),
@@ -253,7 +253,7 @@ export function makeNightVine(geometry: MonthlyTreeGeometry, identity: VineIdent
     placed.push(blade);
     return {
       ...blade, id, parentId, t, start, sprite, quality, taskType, memberIds: memberIds.get(id)!,
-      kind: source.kind, opacity: source.opacity, placement: source.placement,
+      workItemId: source.workItemId, kind: source.kind, opacity: source.opacity, placement: source.placement,
     };
   });
   if (terminal) untangle(leaves.slice(1));
