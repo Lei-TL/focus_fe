@@ -9,7 +9,8 @@ import { workItemStatusTone, workItemTypeIcon } from '@/components/work-items/wo
 import type { WorkItemDetail } from '@/core/api/types';
 import { formatDeadline } from '@/services/work-item-format';
 import { workItemStatusLabel, workItemTypeLabel } from '@/services/work-item-options';
-import { colors, fonts, spacing } from '@/theme/tokens';
+import { useAppTheme } from '@/theme/theme-context';
+import { fonts, spacing } from '@/theme/tokens';
 
 type Props = {
   item: WorkItemDetail;
@@ -17,6 +18,7 @@ type Props = {
 };
 
 export function WorkItemCard({ item, onPress }: Props) {
+  const { colors } = useAppTheme();
   return (
     <PressableScale
       accessibilityLabel={`Mở công việc ${item.title}`}
@@ -28,7 +30,7 @@ export function WorkItemCard({ item, onPress }: Props) {
           <IconBadge name={workItemTypeIcon(item.type)} size={46} tone="primarySoft" />
           <View style={styles.copy}>
             <View style={styles.topRow}>
-              <Text style={styles.type}>
+              <Text style={[styles.type, { color: colors.primary }]}>
                 {workItemTypeLabel(item.type)} · {item.complexity}
               </Text>
               <Pill
@@ -36,13 +38,13 @@ export function WorkItemCard({ item, onPress }: Props) {
                 tone={workItemStatusTone(item.status)}
               />
             </View>
-            <Text numberOfLines={2} style={styles.title}>
+            <Text numberOfLines={2} style={[styles.title, { color: colors.text }]}>
               {item.title}
             </Text>
             {item.deadline ? (
               <View style={styles.metaRow}>
                 <Ionicons color={colors.muted} name="calendar-outline" size={14} />
-                <Text style={styles.meta}>Hạn chót: {formatDeadline(item.deadline)}</Text>
+                <Text style={[styles.meta, { color: colors.muted }]}>Hạn chót: {formatDeadline(item.deadline)}</Text>
               </View>
             ) : null}
           </View>
@@ -75,13 +77,11 @@ const styles = StyleSheet.create({
   },
   type: {
     flexShrink: 1,
-    color: colors.primary,
     fontFamily: fonts.semibold,
     fontSize: 12,
     lineHeight: 16,
   },
   title: {
-    color: colors.text,
     fontFamily: fonts.bold,
     fontSize: 16,
     lineHeight: 22,
@@ -92,7 +92,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   meta: {
-    color: colors.muted,
+    flexShrink: 1,
     fontFamily: fonts.regular,
     fontSize: 12,
     lineHeight: 16,

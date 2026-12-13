@@ -1,7 +1,8 @@
 import type { PropsWithChildren } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { colors, fonts, spacing, text } from '@/theme/tokens';
+import { useAppTheme } from '@/theme/theme-context';
+import { fonts, spacing, text } from '@/theme/tokens';
 
 type Props = PropsWithChildren<{
   label: string;
@@ -10,16 +11,17 @@ type Props = PropsWithChildren<{
 }>;
 
 export function FormField({ label, error, hint, children }: Props) {
+  const { colors } = useAppTheme();
   return (
     <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
+      <Text style={[text.label, { color: colors.text }]}>{label}</Text>
       {children}
       {error ? (
-        <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={styles.error}>
+        <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>
           {error}
         </Text>
       ) : hint ? (
-        <Text style={styles.hint}>{hint}</Text>
+        <Text style={[styles.hint, { color: colors.muted }]}>{hint}</Text>
       ) : null}
     </View>
   );
@@ -29,11 +31,7 @@ const styles = StyleSheet.create({
   field: {
     gap: 6,
   },
-  label: {
-    ...text.label,
-  },
   error: {
-    color: colors.danger,
     fontFamily: fonts.medium,
     fontSize: 13,
     lineHeight: 18,

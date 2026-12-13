@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Screen } from '@/components/layout/Screen';
@@ -14,7 +15,8 @@ import {
   type SampleFocusSession,
   type SampleFocusStatus,
 } from '@/data/sample-focus-sessions';
-import { colors, fonts, gradients, radius, shadows, spacing, text } from '@/theme/tokens';
+import { useAppTheme } from '@/theme/theme-context';
+import { fonts, gradients, lightColors, lightGradients, radius, shadows, spacing, text, type AppColors } from '@/theme/tokens';
 
 function statusTone(status: SampleFocusStatus): PillTone {
   switch (status) {
@@ -51,6 +53,8 @@ function groupSessions(sessions: SampleFocusSession[]) {
 }
 
 export default function HistoryScreen() {
+  const { colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const groups = groupSessions(sampleFocusSessions);
   const maxMinutes = Math.max(...sampleWeekSummary.days.map((day) => day.minutes), 1);
 
@@ -61,7 +65,7 @@ export default function HistoryScreen() {
       title="Lịch sử"
     >
       <LinearGradient
-        colors={gradients.warm}
+        colors={colors === lightColors ? lightGradients.warm : gradients.warm}
         end={{ x: 1, y: 1 }}
         start={{ x: 0, y: 0 }}
         style={styles.weekHero}
@@ -167,7 +171,7 @@ export default function HistoryScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: AppColors) => StyleSheet.create({
   weekHero: {
     padding: spacing.lg,
     borderRadius: radius.xl,
@@ -193,6 +197,7 @@ const styles = StyleSheet.create({
   },
   heroTitle: {
     ...text.h2,
+    color: colors.text,
   },
   statsRow: {
     flexDirection: 'row',
@@ -303,6 +308,7 @@ const styles = StyleSheet.create({
   },
   footnote: {
     ...text.small,
+    color: colors.muted,
     fontSize: 12,
     lineHeight: 17,
     textAlign: 'center',

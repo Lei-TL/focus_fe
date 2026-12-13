@@ -1,8 +1,11 @@
 import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import * as Native from 'react-native';
 
 import TasksScreen from '@/app/(tabs)/tasks/index';
 import type { WorkItemDetail } from '@/core/api/types';
 import { useWorkItems } from '@/hooks/use-work-items';
+import { AppThemeProvider } from '@/theme/theme-context';
+import { lightColors } from '@/theme/tokens';
 
 const mockPush = jest.fn();
 
@@ -13,6 +16,10 @@ jest.mock('expo-router', () => ({
 
 jest.mock('@/hooks/use-work-items', () => ({
   useWorkItems: jest.fn(),
+}));
+
+jest.mock('@/context/auth-context', () => ({
+  useAuth: () => ({ profile: { displayName: 'Bảo Ngọc' } }),
 }));
 
 const useWorkItemsMock = useWorkItems as jest.MockedFunction<typeof useWorkItems>;
@@ -59,6 +66,22 @@ beforeEach(() => {
 });
 
 describe('TasksScreen', () => {
+  test('uses the light system palette for both the Workspace and its work item text', () => {
+    const scheme = jest.spyOn(Native, 'useColorScheme').mockReturnValue('light');
+    try {
+      mockHook({ items: [item({ deadline: '2026-12-15T12:00:00.000Z' })], totalCount: 1 });
+      render(<AppThemeProvider mode="system"><TasksScreen /></AppThemeProvider>);
+      expect(screen.getByText('Workspace')).toHaveStyle({ color: lightColors.text });
+      expect(screen.getByText('Học React Native')).toHaveStyle({ color: lightColors.text });
+      expect(screen.getByText('Lập trình · M')).toHaveStyle({ color: lightColors.primary });
+      expect(screen.getByText(/Hạn chót:/)).toHaveStyle({ color: lightColors.muted });
+      fireEvent.press(screen.getByTestId('tasks-create'));
+      expect(mockPush).toHaveBeenCalledWith('/tasks/new');
+    } finally {
+      scheme.mockRestore();
+    }
+  });
+
   test('renders real work item fields without priority or session placeholders', () => {
     mockHook({
       items: [item({ deadline: '2026-12-15T12:00:00.000Z' })],
@@ -68,6 +91,7 @@ describe('TasksScreen', () => {
     render(<TasksScreen />);
 
     expect(screen.getByText('Học React Native')).toBeTruthy();
+    expect(screen.queryByTestId('tasks-welcome-scene')).toBeNull();
     expect(screen.getByText('Lập trình · M')).toBeTruthy();
     expect(screen.getAllByText('Đang mở').length).toBeGreaterThan(0);
     expect(screen.getByText(/Hạn chót:/)).toBeTruthy();
@@ -100,6 +124,22 @@ describe('TasksScreen', () => {
     render(<TasksScreen />);
 
     expect(screen.getByTestId('tasks-empty')).toBeTruthy();
+    expect(screen.getByTestId('tasks-welcome-scene')).toBeTruthy();
+    expect(screen.getByText(/chiếc lá đầu tiên/)).toBeTruthy();
+    expect(screen.queryByTestId('tasks-create')).toBeNull();
+    fireEvent.press(screen.getByTestId('tasks-empty-create'));
+    expect(mockPush).toHaveBeenCalledWith('/tasks/new');
+    fireEvent.press(screen.getByRole('button', { name: 'Hồ sơ' }));
+    expect(mockPush).toHaveBeenCalledWith('/profile');
+  });
+
+  test('a filter with no matches offers to clear the filter', () => {
+    const value = mockHook({ filters: { status: 'Done', type: null } });
+    render(<TasksScreen />);
+    fireEvent.press(screen.getByRole('button', { name: 'Xóa bộ lọc' }));
+    expect(screen.queryByTestId('tasks-welcome-scene')).toBeNull();
+    expect(value.setFilters).toHaveBeenCalledWith({ status: null, type: null });
+    expect(screen.queryByTestId('tasks-empty-create')).toBeNull();
   });
 
   test('shows an error with retry', () => {

@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { IoniconName } from '@/components/ui/icons';
 import { useAppTheme } from '@/theme/theme-context';
-import { fonts, radius } from '@/theme/tokens';
+import { fonts } from '@/theme/tokens';
 
 type TabIconProps = {
   focused: boolean;
@@ -16,13 +16,12 @@ type TabIconProps = {
 };
 
 function TabIcon({ focused, color, outline, filled }: TabIconProps) {
-  const { colors } = useAppTheme();
   return (
-    <View style={[styles.iconWrap, focused && { backgroundColor: colors.primarySoft }]}>
+    <View style={styles.iconWrap}>
       <Ionicons
         color={color as string}
         name={focused ? filled : outline}
-        size={20}
+        size={23}
       />
     </View>
   );
@@ -54,13 +53,13 @@ export default function TabLayout() {
       <Tabs.Screen
         name="tasks"
         options={{
-          title: 'Công việc',
+          title: 'Workspace',
           tabBarIcon: ({ focused, color }) => (
             <TabIcon
               color={color}
-              filled="checkbox"
+              filled="layers"
               focused={focused}
-              outline="checkbox-outline"
+              outline="layers-outline"
             />
           ),
         }}
@@ -75,29 +74,20 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="history"
-        options={{
-          title: 'Lịch sử',
-          tabBarIcon: ({ focused, color }) => (
-            <TabIcon color={color} filled="time" focused={focused} outline="time-outline" />
-          ),
-        }}
-      />
-      <Tabs.Screen
         name="garden"
         options={{
-          title: 'Vườn cây',
+          title: 'Vườn',
           tabBarIcon: ({ focused, color }) => (
             <TabIcon color={color} filled="leaf" focused={focused} outline="leaf-outline" />
           ),
         }}
       />
       <Tabs.Screen
-        name="profile"
+        name="history"
         options={{
-          title: 'Hồ sơ',
+          title: 'Thống kê',
           tabBarIcon: ({ focused, color }) => (
-            <TabIcon color={color} filled="person" focused={focused} outline="person-outline" />
+            <TabIcon color={color} filled="stats-chart" focused={focused} outline="stats-chart-outline" />
           ),
         }}
       />
@@ -109,20 +99,19 @@ const styles = StyleSheet.create({
   iconWrap: {
     width: 42,
     height: 28,
-    borderRadius: radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },
   label: {
-    fontFamily: fonts.bold,
-    fontSize: 11,
-    lineHeight: 15,
+    fontFamily: fonts.semibold,
+    fontSize: 12,
+    lineHeight: 16,
     letterSpacing: 0.1,
     marginTop: 2,
   },
   compactLabel: {
     fontFamily: fonts.semibold,
-    fontSize: 10,
+    fontSize: 11,
     lineHeight: 15,
     letterSpacing: -0.2,
     marginTop: 2,

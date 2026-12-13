@@ -18,11 +18,18 @@ const ThemeContext = createContext<AppTheme>({
   setMode: () => {},
 });
 
-export function AppThemeProvider({ children }: PropsWithChildren) {
-  const [mode, setMode] = useState<ThemeMode>('dark');
+type ThemeProps = PropsWithChildren<{
+  mode?: ThemeMode;
+  onModeChange?: (mode: ThemeMode) => void;
+}>;
+
+export function AppThemeProvider({ children, mode: savedMode, onModeChange }: ThemeProps) {
+  const [localMode, setLocalMode] = useState<ThemeMode>('dark');
+  const mode = savedMode ?? localMode;
+  const setMode = onModeChange ?? setLocalMode;
   const system = useColorScheme();
   const colors = mode === 'system' && system === 'light' ? lightColors : darkColors;
-  const value = useMemo(() => ({ mode, colors, setMode }), [colors, mode]);
+  const value = useMemo(() => ({ mode, colors, setMode }), [colors, mode, setMode]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

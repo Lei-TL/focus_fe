@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -28,7 +28,8 @@ import {
   workItemComplexityOptions,
   workItemTypeOptions,
 } from '@/services/work-item-options';
-import { colors, fonts, layout, radius, spacing, text } from '@/theme/tokens';
+import { useAppTheme } from '@/theme/theme-context';
+import { fonts, layout, radius, spacing, text, type AppColors } from '@/theme/tokens';
 
 const EMPTY_FIELD_KEYS = new Set<keyof WorkItemFormErrors>();
 
@@ -55,6 +56,8 @@ export function WorkItemForm({
   onCancel,
   testIDPrefix,
 }: Props) {
+  const { colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [values, setValues] = useState(initialValues);
   const [errors, setErrors] = useState<WorkItemFormErrors>({});
   const [clearedServerFields, setClearedServerFields] = useState<{
@@ -257,7 +260,7 @@ export function WorkItemForm({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: AppColors) => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background,
@@ -302,6 +305,7 @@ const styles = StyleSheet.create({
   },
   title: {
     ...text.h1,
+    color: colors.text,
     fontSize: 26,
     lineHeight: 32,
   },
@@ -330,6 +334,7 @@ const styles = StyleSheet.create({
   },
   footerHint: {
     ...text.small,
+    color: colors.muted,
     textAlign: 'center',
     paddingHorizontal: spacing.lg,
   },

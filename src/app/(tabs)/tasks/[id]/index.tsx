@@ -41,16 +41,26 @@ import {
   loadAllWorkItems,
   removeWorkItemDependency,
 } from '@/services/work-items-service';
+import { useAppTheme } from '@/theme/theme-context';
 import {
-  colors,
+  darkColors,
   fonts,
   gradients,
+  lightColors,
+  lightGradients,
   radius,
   spacing,
   text,
+  type AppColors,
 } from '@/theme/tokens';
 
+function useDetailTheme() {
+  const { colors } = useAppTheme();
+  return { colors, styles: colors === lightColors ? lightStyles : darkStyles };
+}
+
 export default function WorkItemDetailScreen() {
+  const { colors, styles } = useDetailTheme();
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
@@ -290,7 +300,7 @@ export default function WorkItemDetailScreen() {
         title="Chi tiết"
       >
         <LinearGradient
-          colors={gradients.hero}
+          colors={colors === lightColors ? lightGradients.hero : gradients.hero}
           end={{ x: 1, y: 1 }}
           start={{ x: 0, y: 0 }}
           style={styles.hero}
@@ -610,6 +620,7 @@ function InfoTile({
   label: string;
   value: string;
 }) {
+  const { colors, styles } = useDetailTheme();
   return (
     <View style={styles.infoTile}>
       <View style={styles.infoLabelRow}>
@@ -623,7 +634,7 @@ function InfoTile({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: AppColors) => StyleSheet.create({
   editButton: {
     minHeight: 44,
     paddingHorizontal: spacing.sm,
@@ -744,6 +755,7 @@ const styles = StyleSheet.create({
   },
   dependencyMeta: {
     ...text.small,
+    color: colors.muted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -757,6 +769,7 @@ const styles = StyleSheet.create({
   },
   mutedText: {
     ...text.small,
+    color: colors.muted,
   },
   error: {
     flex: 1,
@@ -832,3 +845,6 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
 });
+
+const darkStyles = createStyles(darkColors);
+const lightStyles = createStyles(lightColors);

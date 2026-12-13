@@ -12,19 +12,25 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AuthProvider, useAuth } from '@/context/auth-context';
+import { DisplayPreferencesProvider, useDisplayPreferences } from '@/context/display-preferences';
 import { SessionProvider } from '@/context/session-context';
-import { AppThemeProvider, useAppTheme } from '@/theme/theme-context';
+import { useAppTheme } from '@/theme/theme-context';
 import { darkColors } from '@/theme/tokens';
 
 function RootNavigator() {
   const { colors } = useAppTheme();
+  const { reduceMotion } = useDisplayPreferences();
   const { status } = useAuth();
   const signedIn = status === 'signedIn';
   const showAuth = status === 'signedOut' || status === 'retryableError';
 
   return (
     <Stack
-      screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}
+      screenOptions={{
+        headerShown: false,
+        animation: reduceMotion ? 'none' : 'default',
+        contentStyle: { backgroundColor: colors.background },
+      }}
     >
       <Stack.Screen name="index" />
       <Stack.Protected guard={showAuth}>
@@ -32,6 +38,7 @@ function RootNavigator() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="profile" />
         <Stack.Screen name="session/[id]" />
       </Stack.Protected>
     </Stack>
@@ -60,13 +67,21 @@ function AppShell() {
     <SafeAreaProvider style={{ backgroundColor: colors.background }}>
       <ThemeProvider value={navigation}>
         <StatusBar style={navigation.dark ? 'light' : 'dark'} />
-        <AuthProvider>
-          <SessionProvider>
-            <RootNavigator />
-          </SessionProvider>
-        </AuthProvider>
+        <SessionProvider>
+          <RootNavigator />
+        </SessionProvider>
       </ThemeProvider>
     </SafeAreaProvider>
+  );
+}
+
+function AccountShell() {
+  const { profile, status } = useAuth();
+  const userId = status === 'signedIn' ? profile?.id ?? null : null;
+  return (
+    <DisplayPreferencesProvider userId={userId}>
+      <AppShell />
+    </DisplayPreferencesProvider>
   );
 }
 
@@ -82,8 +97,8 @@ export default function RootLayout() {
   });
 
   return (
-    <AppThemeProvider>
-      <AppShell />
-    </AppThemeProvider>
+    <AuthProvider>
+      <AccountShell />
+    </AuthProvider>
   );
 }

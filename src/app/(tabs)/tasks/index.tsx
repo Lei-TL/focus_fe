@@ -1,7 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { LinearGradient } from 'expo-linear-gradient';
 import {
   ActivityIndicator,
   FlatList,
@@ -9,19 +8,22 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { WelcomeScene } from '@/components/auth/WelcomeScene';
 import { ScreenBackground } from '@/components/layout/Screen';
+import { Avatar } from '@/components/ui/Avatar';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
-import { EmptyState } from '@/components/ui/EmptyState';
 import { IconBadge } from '@/components/ui/IconBadge';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { WorkItemCard } from '@/components/work-items/WorkItemCard';
 import { workItemTypeIcon } from '@/components/work-items/work-item-visuals';
+import { useAuth } from '@/context/auth-context';
 import type { WorkItemDetail } from '@/core/api/types';
 import { useWorkItems } from '@/hooks/use-work-items';
 import {
@@ -31,15 +33,14 @@ import {
   workItemTypeOptions,
 } from '@/services/work-item-options';
 import {
-  colors,
   fonts,
-  gradients,
   layout,
   radius,
   shadows,
   spacing,
   text,
 } from '@/theme/tokens';
+import { useAppTheme } from '@/theme/theme-context';
 
 type ActiveFilterPillProps = {
   label: string;
@@ -48,15 +49,16 @@ type ActiveFilterPillProps = {
 };
 
 function ActiveFilterPill({ label, onRemove, testID }: ActiveFilterPillProps) {
+  const { colors } = useAppTheme();
   return (
     <PressableScale
       accessibilityLabel={`Bỏ lọc ${label}`}
       onPress={onRemove}
       scaleTo={0.96}
-      style={styles.activePill}
+      style={[styles.activePill, { backgroundColor: colors.primarySoft }]}
       testID={testID}
     >
-      <Text style={styles.activePillLabel}>{label}</Text>
+      <Text style={[styles.activePillLabel, { color: colors.primaryDeep }]}>{label}</Text>
       <Ionicons color={colors.primary} name="close" size={14} />
     </PressableScale>
   );
@@ -64,6 +66,9 @@ function ActiveFilterPill({ label, onRemove, testID }: ActiveFilterPillProps) {
 
 export default function TasksScreen() {
   const router = useRouter();
+  const { profile } = useAuth();
+  const { colors } = useAppTheme();
+  const { width, height, fontScale } = useWindowDimensions();
   const {
     items,
     totalCount,
@@ -81,6 +86,9 @@ export default function TasksScreen() {
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
 
   const activeFilterCount = (filters.status ? 1 : 0) + (filters.type ? 1 : 0);
+  const firstWork = !loading && !error && items.length === 0 && activeFilterCount === 0;
+  // Reserve room for the prompt and create action on short screens.
+  const sceneHeight = Math.max(120, Math.min(layout.maxContentWidth, width * 1.08, height - 408 * fontScale));
   const filterTriggerLabel =
     activeFilterCount > 0 ? `Bộ lọc · ${activeFilterCount}` : 'Bộ lọc';
 
@@ -105,16 +113,25 @@ export default function TasksScreen() {
   const header = (
     <View style={styles.headerBlock}>
       <View style={styles.titleRow}>
-        <LinearGradient
-          colors={gradients.hero}
-          end={{ x: 1, y: 1 }}
-          start={{ x: 0, y: 0 }}
-          style={styles.titleAccent}
-        />
-        <View style={styles.titleCopy}>
-          <Text style={styles.eyebrow}>Không gian của bạn</Text>
-          <Text style={styles.title}>Công việc</Text>
+        <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>Workspace</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Hồ sơ"
+          onPress={() => router.push('/profile')}
+          testID="tasks-profile"
+        >
+          <Avatar name={profile?.displayName ?? 'Focus'} size={46} />
+        </Pressable>
+      </View>
+      {firstWork ? (
+        <View testID="tasks-welcome-scene" style={[styles.scene, { height: sceneHeight }]}>
+          <WelcomeScene />
         </View>
+      ) : null}
+      <View style={styles.titleRow}>
+        <Text style={[styles.listTitle, { color: colors.muted }]}>
+          Công việc{totalCount > 0 ? ` · ${totalCount}` : ''}
+        </Text>
         <PressableScale
           accessibilityLabel={
             activeFilterCount > 0
@@ -127,16 +144,10 @@ export default function TasksScreen() {
           style={styles.filterTrigger}
           testID="tasks-filter-open"
         >
-          <Ionicons color={colors.primary} name="options-outline" size={16} />
-          <Text style={styles.filterTriggerText}>{filterTriggerLabel}</Text>
+          <Ionicons color={colors.primary} name="options-outline" size={19} />
+          <Text style={[styles.filterTriggerText, { color: colors.primary }]}>{filterTriggerLabel}</Text>
         </PressableScale>
       </View>
-
-      <Text style={styles.subtitle}>
-        {totalCount > 0
-          ? `${totalCount} việc trong danh sách, sẵn sàng để bắt đầu.`
-          : 'Một danh sách trống là một khởi đầu nhẹ nhàng.'}
-      </Text>
 
       {activeFilterCount > 0 ? (
         <View
@@ -162,11 +173,11 @@ export default function TasksScreen() {
       ) : null}
 
       {error && items.length > 0 ? (
-        <View style={styles.errorBanner}>
+        <View style={[styles.errorBanner, { backgroundColor: colors.dangerSoft }]}>
           <Ionicons color={colors.danger} name="cloud-offline-outline" size={18} />
-          <Text style={styles.errorBannerText}>{error}</Text>
+          <Text style={[styles.errorBannerText, { color: colors.danger }]}>{error}</Text>
           <Pressable onPress={reload} testID="tasks-retry-banner">
-            <Text style={styles.errorBannerAction}>Thử lại</Text>
+            <Text style={[styles.errorBannerAction, { color: colors.danger }]}>Thử lại</Text>
           </Pressable>
         </View>
       ) : null}
@@ -178,7 +189,7 @@ export default function TasksScreen() {
       return (
         <View style={styles.state}>
           <ActivityIndicator color={colors.primary} size="large" testID="tasks-loading" />
-          <Text style={styles.stateText}>Đang tải công việc…</Text>
+          <Text style={[styles.stateText, { color: colors.muted }]}>Đang tải công việc…</Text>
         </View>
       );
     }
@@ -186,24 +197,38 @@ export default function TasksScreen() {
       return (
         <View style={styles.state}>
           <IconBadge name="cloud-offline-outline" size={52} tone="accentSoft" />
-          <Text style={styles.stateTitle}>Chưa tải được danh sách</Text>
-          <Text style={styles.errorText} testID="tasks-error">
+          <Text style={[styles.stateTitle, { color: colors.text }]}>Chưa tải được danh sách</Text>
+          <Text style={[styles.errorText, { color: colors.danger }]} testID="tasks-error">
             {error}
           </Text>
           <Button icon="refresh-outline" label="Thử lại" onPress={reload} testID="tasks-retry" />
         </View>
       );
     }
+    if (activeFilterCount) {
+      return (
+        <View style={styles.state} testID="tasks-empty">
+          <Text style={[styles.stateTitle, { color: colors.text }]}>Không có việc nào khớp bộ lọc</Text>
+          <Button variant="secondary" label="Xóa bộ lọc" onPress={() => setFilters({ status: null, type: null })} />
+        </View>
+      );
+    }
     return (
-      <EmptyState
-        actionLabel="Tạo việc"
-        actionTestID="tasks-empty-create"
-        description="Tạo công việc đầu tiên để bắt đầu sắp xếp một ngày tập trung nhẹ nhàng."
-        icon="leaf-outline"
-        onAction={() => router.push('/tasks/new')}
-        testID="tasks-empty"
-        title="Chưa có công việc nào"
-      />
+      <View style={styles.firstWork} testID="tasks-empty">
+        <Text accessibilityRole="header" style={[text.h2, { color: colors.text }]}>
+          Bạn muốn tập trung vào việc gì?
+        </Text>
+        <Text style={[text.body, { color: colors.muted }]}>
+          Hoàn thành một phiên hợp lệ để cây mọc chiếc lá đầu tiên.
+        </Text>
+        <Button
+          label="Tạo việc đầu tiên"
+          icon="add"
+          onPress={() => router.push('/tasks/new')}
+          testID="tasks-empty-create"
+          style={styles.firstButton}
+        />
+      </View>
     );
   };
 
@@ -229,7 +254,7 @@ export default function TasksScreen() {
     if (items.length > 0) {
       return (
         <>
-          <Text style={styles.endText}>Bạn đã xem hết danh sách.</Text>
+          <Text style={[styles.endText, { color: colors.muted }]}>Bạn đã xem hết danh sách.</Text>
           {/* Keeps the last card clear of the floating button, even on short lists. */}
           <View style={styles.fabClearance} />
         </>
@@ -239,10 +264,10 @@ export default function TasksScreen() {
   };
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={[styles.safeArea, { backgroundColor: colors.background }]}>
       <ScreenBackground />
       <FlatList
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, items.length > 0 && styles.withFab]}
         data={items}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         keyExtractor={(item) => item.id}
@@ -265,16 +290,18 @@ export default function TasksScreen() {
         showsVerticalScrollIndicator={false}
       />
 
-      <PressableScale
-        accessibilityLabel="Tạo công việc mới"
-        onPress={() => router.push('/tasks/new')}
-        scaleTo={0.96}
-        style={styles.fab}
-        testID="tasks-create"
-      >
-        <Ionicons color={colors.white} name="add" size={20} />
-        <Text style={styles.fabText}>Tạo việc</Text>
-      </PressableScale>
+      {items.length > 0 ? (
+        <PressableScale
+          accessibilityLabel="Tạo công việc mới"
+          onPress={() => router.push('/tasks/new')}
+          scaleTo={0.96}
+          style={[styles.fab, { backgroundColor: colors.action }]}
+          testID="tasks-create"
+        >
+          <Ionicons color={colors.white} name="add" size={20} />
+          <Text style={[styles.fabText, { color: colors.white }]}>Tạo việc</Text>
+        </PressableScale>
+      ) : null}
 
       <BottomSheet
         closeLabel="Xong"
@@ -285,7 +312,7 @@ export default function TasksScreen() {
         visible={filterSheetOpen}
       >
         <View style={styles.filterGroup}>
-          <Text style={styles.filterLabel}>Trạng thái</Text>
+          <Text style={[styles.filterLabel, { color: colors.muted }]}>Trạng thái</Text>
           <View style={styles.chipRow}>
             <Chip
               label="Tất cả"
@@ -306,7 +333,7 @@ export default function TasksScreen() {
         </View>
 
         <View style={styles.filterGroup}>
-          <Text style={styles.filterLabel}>Loại việc</Text>
+          <Text style={[styles.filterLabel, { color: colors.muted }]}>Loại việc</Text>
           <View style={styles.chipRow}>
             <Chip
               label="Tất cả"
@@ -342,7 +369,6 @@ export default function TasksScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: colors.background,
   },
   content: {
     width: '100%',
@@ -350,8 +376,9 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     paddingHorizontal: layout.screenPadding,
     paddingTop: spacing.xs,
-    paddingBottom: 136,
+    paddingBottom: spacing.lg,
   },
+  withFab: { paddingBottom: 96 },
   headerBlock: {
     gap: spacing.xxs,
     marginBottom: spacing.sm,
@@ -361,41 +388,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
   },
-  titleAccent: {
-    width: 4,
-    height: 40,
-    borderRadius: radius.pill,
-  },
-  titleCopy: {
-    flex: 1,
-    gap: spacing.xxs,
-    minWidth: 0,
-  },
-  eyebrow: {
-    ...text.caption,
-    color: colors.primary,
-  },
   title: {
     ...text.h1,
+    flex: 1,
   },
-  subtitle: {
-    ...text.small,
-    maxWidth: 360,
+  listTitle: {
+    ...text.bodyMedium,
+    flex: 1,
+  },
+  scene: { marginHorizontal: -layout.screenPadding, marginVertical: spacing.xs },
+  firstWork: { gap: spacing.sm },
+  firstButton: {
+    marginTop: spacing.xs,
   },
   filterTrigger: {
     minHeight: 44,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    ...shadows.card,
   },
   filterTriggerText: {
-    color: colors.primary,
     fontFamily: fonts.bold,
     fontSize: 13,
     lineHeight: 18,
@@ -411,15 +423,11 @@ const styles = StyleSheet.create({
     paddingLeft: spacing.md,
     paddingRight: spacing.sm,
     borderRadius: radius.pill,
-    backgroundColor: colors.primarySoft,
-    borderWidth: 1,
-    borderColor: colors.primarySoft,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
   },
   activePillLabel: {
-    color: colors.primaryDeep,
     fontFamily: fonts.semibold,
     fontSize: 13,
     lineHeight: 18,
@@ -429,7 +437,6 @@ const styles = StyleSheet.create({
   },
   filterLabel: {
     ...text.caption,
-    color: colors.muted,
   },
   chipRow: {
     flexDirection: 'row',
@@ -445,17 +452,14 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
     padding: spacing.sm,
     borderRadius: radius.md,
-    backgroundColor: colors.dangerSoft,
   },
   errorBannerText: {
     flex: 1,
-    color: colors.danger,
     fontFamily: fonts.medium,
     fontSize: 13,
     lineHeight: 18,
   },
   errorBannerAction: {
-    color: colors.danger,
     fontFamily: fonts.bold,
     fontSize: 13,
     lineHeight: 18,
@@ -475,7 +479,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   errorText: {
-    color: colors.danger,
     fontFamily: fonts.medium,
     fontSize: 13,
     lineHeight: 18,
@@ -502,7 +505,6 @@ const styles = StyleSheet.create({
     minHeight: 52,
     paddingHorizontal: spacing.lg,
     borderRadius: radius.pill,
-    backgroundColor: colors.action,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -510,7 +512,6 @@ const styles = StyleSheet.create({
     ...shadows.floating,
   },
   fabText: {
-    color: colors.white,
     fontFamily: fonts.bold,
     fontSize: 14,
     lineHeight: 20,
