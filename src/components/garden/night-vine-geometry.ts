@@ -14,6 +14,48 @@ export type NightLeaf = NightVine['leaves'][number];
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const sideOf = (edge: Edge) => edge.end.x < edge.start.x ? -1 : 1;
 
+export function petioleCurve(start: Point, end: Point) {
+  const dx = end.x - start.x, dy = end.y - start.y;
+  const lift = Math.min(13, Math.hypot(dx, dy) * 0.36);
+  const control = { x: start.x + dx * 0.18, y: start.y + Math.min(0, dy * 0.32) - lift };
+  const control2 = { x: end.x - dx * 0.40, y: end.y - lift * 0.56 };
+  return { start, control, control2, end };
+}
+
+type Attachment = { start: Point; base: Point; parentId: string; t: number };
+
+function petiolePoints(start: Point, end: Point) {
+  const curve = { id: 'petiole', ...petioleCurve(start, end) };
+  return Array.from({ length: 7 }, (_, i) => vinePoint(curve, i / 6));
+}
+
+function intersects(left: Point[], right: Point[]) {
+  const turn = (a: Point, b: Point, c: Point) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  for (let i = 1; i < left.length; i++) for (let j = 1; j < right.length; j++) {
+    const a = left[i - 1], b = left[i], c = right[j - 1], d = right[j];
+    if (turn(a, b, c) * turn(a, b, d) < 0 && turn(c, d, a) * turn(c, d, b) < 0) return true;
+  }
+  return false;
+}
+
+// Each shoot keeps exactly the slots produced by the grammar. Uncross nearby
+// stems by exchanging their attachment slots, never the blades or sessions.
+function untangle(leaves: Attachment[]) {
+  const paths = leaves.map(({ start, base }) => petiolePoints(start, base));
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < leaves.length; i++) for (let j = 0; j < i; j++) {
+      const a = leaves[i], b = leaves[j];
+      if (a.parentId !== b.parentId || !intersects(paths[i], paths[j])) continue;
+      const nextA = petiolePoints(b.start, a.base), nextB = petiolePoints(a.start, b.base);
+      if (intersects(nextA, nextB)) continue;
+      [a.start, b.start] = [b.start, a.start];
+      [a.t, b.t] = [b.t, a.t];
+      paths[i] = nextA;
+      paths[j] = nextB;
+    }
+  }
+}
+
 // The soil is the origin. Project each forward step onto a helix, transforming
 // its endpoint tangents too, so contiguous cubics meet without a kink.
 function wrapAxis(graph: VineGraph, level: number, seed: string) {
@@ -25,8 +67,15 @@ function wrapAxis(graph: VineGraph, level: number, seed: string) {
     const dy = (handle.y - node.y) * rise;
     const dx = handle.x - root.x;
     if (level < 3) return { x: dx * 0.47, y: y + dy };
-    const angle = phase - y / 20;
-    const turn = -15 * (Math.cos(angle) + Math.sin(angle) * dy / 20);
+    // Long, open turns at the base tighten where the shoot climbs. Project
+    // the tangent through the same varying pitch and radius as its anchor.
+    const h = -y;
+    const wave = h / 37 + phase;
+    const angle = phase + h / 20 + 0.42 * Math.sin(wave);
+    const radius = 17 + 3.4 * Math.sin(h / 46 + phase);
+    const pitch = 1 / 20 + 0.42 * Math.cos(wave) / 37;
+    const slope = radius * Math.sin(angle) * pitch - 3.4 / 46 * Math.cos(h / 46 + phase) * Math.cos(angle);
+    const turn = -radius * Math.cos(angle) - slope * dy;
     return { x: turn + 0.12 * (dx + 0.18 * (y + dy)), y: y + dy };
   }
   return graph.axis.map(({ id, start, control, control2, end }) => ({
@@ -77,7 +126,10 @@ function placeBlade(placed: Blade[], start: Point, side: number, length: number,
   // Approximate each blade by two discs along the vein. Avoid stacking slim
   // blades tip-to-base, which a single centre distance cannot detect.
   const occupied = placed.map(blade => bladeFootprint(blade));
-  const extent = side > 0 ? 116 : 137;
+  const mature = height >= gardenVineHeight(4);
+  const extent = mature ? (side > 0 ? 105 : 123) : (side > 0 ? 116 : 137);
+  const reaches = mature ? [11, 19, 28, 40, 52, 68, 85] : [18, 29, 44, 63, 82, 105];
+  const clearance = mature ? 6 : 3;
   let best = { base: start, angle: tilt, side, length, width };
   let cost = Infinity;
   for (const angle of [tilt, tilt - 0.30, tilt + 0.31, tilt - 0.52]) {
@@ -85,12 +137,23 @@ function placeBlade(placed: Blade[], start: Point, side: number, length: number,
     const dy = length * Math.sin(angle);
     const right = Math.max(dx, dx * 0.44 + radius * Math.abs(Math.sin(angle)));
     const bottom = Math.max(dy, dy * 0.44 + radius * Math.cos(angle));
-    for (const reach of [18, 29, 44, 63, 82, 105]) {
-      const x = side * Math.min(reach * spread + 3, extent - right);
+    // The rounded shoulder extends behind the petiole as the blade tilts.
+    // Leave room for both the fixed stake and the lateral wind displacement.
+    const inner = height < gardenVineHeight(3) ? 0
+      : 11 + Math.hypot(0.12 * dx, 0.44 * width * Math.sin(angle));
+    for (const reach of reaches) {
+      const x = side * Math.min(Math.max(inner, reach * spread + 3), extent - right);
       for (const offset of [-10, -23, -39, -58, 4, 21, 39, -77]) {
-        const y = clamp(start.y + offset * spread, -height + radius * 0.86, -bottom - 8);
+        const y = clamp(start.y + offset * spread, -height + radius * 0.86, -bottom - (mature ? 24 : 8));
         const cy = y + dy * 0.44;
         let penalty = Math.hypot(x - start.x, y - start.y) + Math.abs(tilt - angle) * 27;
+        if (mature) {
+          // Let the folded blades tuck in beside the stem, while the broad
+          // shoulders fan out. Avoid very long horizontal petioles.
+          penalty += Math.max(0, radius * 1.5 - Math.abs(x)) * 2.4;
+          penalty += Math.max(0, Math.abs(x - start.x) - 45) * 2;
+          penalty += Math.max(0, Math.abs(cy - start.y) - 30) * 1.5;
+        }
         if (y > start.y) penalty += (y - start.y) * 0.8;
         if (side * (x - start.x) < 4) penalty += 24;
         if (angle < 0 && !small) penalty += 12;
@@ -101,7 +164,7 @@ function placeBlade(placed: Blade[], start: Point, side: number, length: number,
         for (const other of occupied) {
           for (const a of footprint) for (const b of other) {
             const dx = a.x - b.x, dy = a.y - b.y;
-            const min = a.r + b.r + 3;
+            const min = a.r + b.r + clearance;
             const distance2 = dx * dx + dy * dy;
             if (distance2 < min * min) penalty += 1.8 * (min - Math.sqrt(distance2)) ** 2;
           }
@@ -131,12 +194,16 @@ export function makeNightVine(geometry: MonthlyTreeGeometry, identity: VineIdent
   const { groups, memberIds } = shootGroups(geometry, compact);
   const graph = buildVineGraph(level, key, groups, { gardenLayout: true });
   const axis = wrapAxis(graph, level, key);
+  const tip = axis.at(-1)!.end;
+  const terminal = level >= 4 ? graph.leaves.at(-1) : undefined;
   const byId = new Map(geometry.leaves.map(leaf => [leaf.sessionId, leaf]));
   const shoots = graph.shoots.map(edge => {
     const parent = axis.find(step => step.id === edge.parentId)!;
     const start = vinePoint(parent, edge.parentT);
-    const reach = (edge.end.x - edge.start.x) * 0.39;
-    const rise = Math.min((edge.start.y - edge.end.y) * 0.8, start.y - axis.at(-1)!.end.y);
+    const terminalShoot = terminal?.parentId === edge.id;
+    const reach = level < 4 ? (edge.end.x - edge.start.x) * 0.39
+      : sideOf(edge) * (terminalShoot ? 24 : 18 + Math.abs(edge.end.x - edge.start.x) * 0.30) - start.x;
+    const rise = terminalShoot ? start.y - tip.y - 5 : Math.min((edge.start.y - edge.end.y) * 0.8, start.y - tip.y);
     const end = { x: start.x + reach, y: start.y - rise };
     return {
       ...edge, start, end,
@@ -148,31 +215,50 @@ export function makeNightVine(geometry: MonthlyTreeGeometry, identity: VineIdent
   // Space grows with stem height. Preserve larger hero leaves on a sparser
   // vine and leave sky between leaves when a month fills up.
   const density = Math.min(1, Math.sqrt((level * 3 + 1) / Math.max(1, graph.leaves.length)));
-  const leaves = graph.leaves.map(node => {
+  const crowding = level >= 4 ? clamp((graph.leaves.length - 10) / 16, 0, 1) : 0;
+  const blades = graph.leaves.map(node => {
     const source = byId.get(node.id)!;
     const quality = storedQuality(source, qualities?.get(node.id));
     const taskType = types?.get(node.id) ?? null;
     const sprite = nightLeafSprite(quality, taskType, Math.floor(vineHash(node.id) * 2));
     const aspect = getTypeLeafStyle(taskType).aspect;
     const maturity = level < 3 ? 0.82 : 0.53 + 0.09 * level;
-    const length = (30 + 54 * (quality ?? 0.32)) * maturity * density;
+    // On a crowded vine keep the broad mature blades. Fold the younger
+    // blades more tightly so that the sky shows through between sprays.
+    const score = quality ?? 0.32;
+    const length = (30 + 54 * score) * maturity * density * (1 - crowding * 0.35 * (1 - score));
     const width = length * sprite.height / (sprite.tipX - sprite.baseX) * 0.83 / Math.sqrt(aspect);
     return { ...node, taskType, quality, sprite, length, width, source };
-  }).sort((a, b) => b.length - a.length).map(({ id, parentId, t, source, taskType, quality, sprite, length, width }) => {
+  });
+  // Reserve roughly half of the crown's 228-unit span for negative space.
+  // Only crowded months with many broad, high-scoring blades hit this budget.
+  const area = blades.reduce((sum, leaf) => sum + leaf.length * leaf.width, 0);
+  const fit = level >= 3 && area > 114 * height ? Math.sqrt(114 * height / area) : 1;
+  blades.sort((a, b) => Number(b.id === terminal?.id) - Number(a.id === terminal?.id) || b.length - a.length);
+  const leaves = blades.map(node => {
+    const { id, parentId, t, source, taskType, quality, sprite } = node;
+    const length = node.length * fit, width = node.width * fit;
     const shoot = shoots.find(item => item.id === parentId)!;
     const start = vinePoint(shoot, t);
     const paired = shoots.length === 1 || level === 1;
     const side = paired ? (placed.length % 2 ? 1 : -1) : sideOf(shoot);
     const tilt = source.kind === 'withered' ? 1.25 : level === 1 ? (side > 0 ? -0.55 : -0.25)
+      : level >= 4 ? 0.05 + 0.63 * (quality ?? 0.32) + 0.37 * vineHash(key + id + ':tilt')
       : 0.24 + 0.38 * (quality ?? 0.32) + 0.29 * vineHash(key + id + ':tilt');
-    const blade = placeBlade(placed, start, side, length, width, tilt, height);
+    // On the last rear turn a slightly raised terminal blade clears the
+    // stake. The stem tip remains fixed for the temporary growth marker.
+    const blade = id === terminal?.id
+      ? { base: tip, side: tip.x >= 0 ? 1 : -1, angle: tip.x < 0 ? -0.14 : Math.max(0.48, tilt), length, width }
+      : placeBlade(placed, start, side, length, width, tilt, height);
     placed.push(blade);
     return {
       ...blade, id, parentId, t, start, sprite, quality, taskType, memberIds: memberIds.get(id)!,
       kind: source.kind, opacity: source.opacity, placement: source.placement,
     };
   });
-  return { axis, shoots, leaves, height, stake: level >= 3, stemWidth: geometry.trunkWidth * (level < 3 ? 0.22 : 0.32) };
+  if (terminal) untangle(leaves.slice(1));
+  const stemWidth = level < 3 ? geometry.trunkWidth * 0.22 : geometry.trunkWidth * 0.32 + (level - 3) * 1.85;
+  return { axis, shoots, leaves, height, stake: level >= 3, stemWidth };
 }
 
 export function temporaryLeaf(tree: NightVine, mode: Mode, progress?: number) {

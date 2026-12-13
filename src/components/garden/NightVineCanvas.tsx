@@ -3,7 +3,7 @@ import { ActivityIndicator, PixelRatio, Text, View } from 'react-native';
 import { Canvas, FilterMode, MipmapMode, ColorMatrix, DashPathEffect, Group, Image, LinearGradient, Oval, Path, Skia, vec, type SkImage } from '@shopify/react-native-skia';
 
 import { nightAssets } from './night-assets';
-import { makeNightVine, nightViewport, temporaryLeaf, type NightLeaf, type NightVine } from './night-vine-geometry';
+import { makeNightVine, nightViewport, petioleCurve, temporaryLeaf, type NightLeaf, type NightVine } from './night-vine-geometry';
 import type { SkiaTreePreviewProps } from './SkiaTreePreview';
 import TreeWind from './TreeWind';
 import { useSafeSkiaImage } from './use-safe-skia-image';
@@ -79,9 +79,11 @@ function Blade({ leaf, atlas, tint }: { leaf: NightLeaf; atlas: SkImage; tint?: 
   </Group>;
 }
 
+const bambooShape = (height: number) => `M -6 4 L -5 ${-height} Q 0 ${-height - 3} 5 ${-height} L 6 4 Z`;
+
 function Bamboo({ height }: { height: number }) {
   return <Group>
-    <Path path={`M -6 4 L -5 ${-height} Q 0 ${-height - 3} 5 ${-height} L 6 4 Z`}>
+    <Path path={bambooShape(height)}>
       <LinearGradient start={vec(-5.5, 0)} end={vec(5.5, 0)}
         colors={['#FFF6C4', '#FFBF64', '#CF7431', '#884323', '#65372F', '#BC9178']}
         positions={[0, 0.13, 0.30, 0.61, 0.91, 1]} />
@@ -114,38 +116,69 @@ function Pot({ image, width }: { image: SkImage; width: number }) {
 
 const xy = ({ x, y }: VinePoint) => `${x} ${y}`;
 
-// Sample the same cubics as the shoot anchors. Offset along the local normal
-// for a tapered trunk with a warm lit edge, including the inside of each turn.
+// Sweep a tapered cross-section along the same cubics as the shoot anchors.
+// Swelling at the nodes and a shifting ridge break up the otherwise even coil.
 function stemBands(tree: NightVine) {
   const points = [tree.axis[0].start];
   for (const edge of tree.axis) {
     for (let i = 1; i <= 12; i++) points.push(vinePoint(edge, i / 12));
   }
   const last = points.length - 1;
+  const rear: string[] = [];
   const sections = points.map((point, i) => {
     const before = points[Math.max(0, i - 1)], after = points[Math.min(last, i + 1)];
     const dx = after.x - before.x, dy = after.y - before.y;
-    const radius = tree.stemWidth * (0.5 - 0.31 * i / last);
+    const t = i / last;
+    const node = tree.stake ? tree.shoots.reduce((weight, shoot) =>
+      Math.max(weight, 1 - Math.abs(shoot.start.y - point.y) / 5), 0) : 0;
+    // Taper into a short growth bud on the same centreline. The very last
+    // sample remains the anchor for the temporary leaf in the Focus view.
+    const remaining = point.y - points[last].y;
+    const taper = Math.min(1, 0.12 + remaining / 32);
+    const bud = Math.sin(Math.PI * Math.min(1, remaining / 9)) * 0.115;
+    const matureRadius = (0.5 - 0.29 * t ** 1.45 + node * 0.09) * taper + bud;
+    const radius = tree.stemWidth * (tree.stake ? matureRadius : 0.5 - 0.31 * t);
     const scale = radius / Math.hypot(dx, dy);
-    return (offset: number) => xy({ x: point.x + offset * dy * scale, y: point.y - offset * dx * scale });
+    const twist = tree.stake ? 0.14 * Math.sin(point.y / 13) + 0.12 * Math.cos(point.y / 7) : 0;
+    // A full retreat from the rightmost point to the leftmost point belongs
+    // behind the fixed stake. This also covers shallow crossings in the wind.
+    if (tree.stake && before.x > 0 && point.x <= 0) {
+      let start = i - 1, end = i;
+      while (start > 0 && points[start - 1].x > points[start].x) start--;
+      while (end < last && points[end + 1].x < points[end].x) end++;
+      rear.push(`M -7 ${points[start].y} H 7 V ${points[end].y} H -7 Z`);
+    }
+    return (offset: number, drift: number) => {
+      const r = (offset + twist * drift) * scale;
+      return xy({ x: point.x + dy * r, y: point.y - dx * r });
+    };
   });
-  const band = (from: number, to: number) => 'M ' + sections.map(at => at(from)).join(' L ')
-    + ' L ' + sections.map(at => at(to)).reverse().join(' L ') + ' Z';
-  return [band(1, -1), band(0.86, -0.48), band(0.78, 0.42)];
+  const band = (from: number, to: number, drift = 0) => 'M ' + sections.map(at => at(from, drift)).join(' L ')
+    + ' L ' + sections.map(at => at(to, drift)).reverse().join(' L ') + ' Z';
+  return {
+    rear: rear.join(' '), stem: band(1, -1), bark: band(0.86, -0.48),
+    glint: tree.stake ? band(0.9, 0.64, 0.34) : band(0.78, 0.42),
+    ridge: tree.stake ? band(0.59, 0.17, 1) : null,
+    reflected: tree.stake ? band(-0.65, -0.86, 0.45) : null,
+  };
 }
 
-// Only the far half-turns pass behind the fixed pole. The front rim also
-// occludes the foot of the vine. Neither needs a second animated scene.
-function foreground(tree: NightVine) {
-  return tree.axis.filter(edge => edge.start.x > 0 && edge.end.x <= 0).map(edge => {
-    const y = vinePoint(edge, edge.start.x / (edge.start.x - edge.end.x)).y;
-    return `M -7 ${y - 12} h 14 v 24 h -14 Z`;
-  }).join(' ');
+function curvePath({ start, control, control2, end }: ReturnType<typeof petioleCurve>) {
+  return `M ${xy(start)} C ${xy(control)} ${xy(control2)} ${xy(end)}`;
 }
 
-function petiole(start: VinePoint, base: VinePoint) {
-  const x = start.x + (base.x - start.x) * 0.44;
-  return `M ${xy(start)} Q ${x} ${Math.min(start.y, base.y) - 6} ${xy(base)}`;
+// Keep only the cubic up to the last petiole. Splitting with de Casteljau
+// preserves every attachment on the retained part, even after reordering.
+function shootPaths(tree: NightVine) {
+  const ends = new Map<string, number>();
+  for (const leaf of tree.leaves) ends.set(leaf.parentId, Math.max(leaf.t, ends.get(leaf.parentId) ?? 0));
+  return tree.shoots.map(shoot => {
+    const t = ends.get(shoot.id) ?? 1;
+    const lerp = (a: VinePoint, b: VinePoint) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    const control = lerp(shoot.start, shoot.control);
+    const control2 = lerp(control, lerp(shoot.control, shoot.control2));
+    return curvePath({ start: shoot.start, control, control2, end: vinePoint(shoot, t) });
+  });
 }
 
 function Growth({ leaf }: { leaf: NonNullable<ReturnType<typeof temporaryLeaf>> }) {
@@ -153,7 +186,7 @@ function Growth({ leaf }: { leaf: NonNullable<ReturnType<typeof temporaryLeaf>> 
   const angle = Math.atan2(tip.y - base.y, tip.x - base.x);
   const shape = `M 0 0 C ${-0.05 * length} ${-0.44 * length} ${0.43 * length} ${-0.31 * length} ${length} 0 C ${0.53 * length} ${0.13 * length} ${0.29 * length} ${0.53 * length} 0 0 Z`;
   return <Group>
-    <Path path={petiole(start, base)} style="stroke" strokeWidth={1.4} color="#B4C98C" />
+    <Path path={curvePath(petioleCurve(start, base))} style="stroke" strokeWidth={1.4} color="#B4C98C" />
     <Group transform={[{ translateX: base.x }, { translateY: base.y }, { rotate: angle }]}>
       <Path path={shape} color="#43E9F9" opacity={0.10} />
       <Path path={shape} color="#76F4FF" style="stroke" strokeWidth={1.32} strokeCap="round">
@@ -163,21 +196,36 @@ function Growth({ leaf }: { leaf: NonNullable<ReturnType<typeof temporaryLeaf>> 
   </Group>;
 }
 
-function Foliage({ tree, atlas, color }: { tree: NightVine; atlas: SkImage; color: string }) {
-  const [stem, bark, glint] = useMemo(() => stemBands(tree), [tree]);
+function Foliage({ tree, bands, atlas, color }: {
+  tree: NightVine; bands: ReturnType<typeof stemBands>; atlas: SkImage; color: string;
+}) {
+  const { stem, bark, ridge, glint, reflected } = bands;
   const tint = useMemo(() => leafFilter(color), [color]);
+  const shoots = useMemo(() => shootPaths(tree), [tree]);
+  const tip = tree.axis.at(-1)!.end;
   return <Group>
     <Path path={stem} color="#321E24" />
-    <Path path={bark} color="#8F5136" />
-    <Path path={glint} color="#F1AF65" />
-    {tree.shoots.map(shoot => (
-      <Path key={shoot.id} path={`M ${xy(shoot.start)} C ${xy(shoot.control)} ${xy(shoot.control2)} ${xy(shoot.end)}`}
-        style="stroke" strokeWidth={1.7} strokeCap="round" color={shoot.pending ? '#9CD4ED' : '#A47F54'}>
-        {shoot.pending ? <DashPathEffect intervals={[3.4, 3.1]} /> : null}
-      </Path>
-    ))}
+    <Path path={bark} color="#8F5136">
+      {tree.stake && <LinearGradient start={vec(0, tip.y)} end={vec(0, tip.y + 25)}
+        colors={['#C1EEBD', '#719F82', '#72402F']} />}
+    </Path>
+    {ridge && <Path path={ridge} color="#A65D36" />}
+    {reflected && <Path path={reflected} color="#7D829D" opacity={0.55} />}
+    <Path path={glint} color="#F1AF65">
+      {tree.stake && <LinearGradient start={vec(-16, 0)} end={vec(18, 0)}
+        colors={['#FFCF7E', '#FFDA94', '#C37B4E', '#91604A']} />}
+    </Path>
+    {tree.shoots.map((shoot, index) => {
+      const path = shoots[index];
+      return <Group key={shoot.id}>
+        {tree.stake && !shoot.pending && <Path path={path} style="stroke" strokeWidth={3.3} strokeCap="round" color="#492A24" />}
+        <Path path={path} style="stroke" strokeWidth={1.7} strokeCap="round" color={shoot.pending ? '#9CD4ED' : '#BC8655'}>
+          {shoot.pending ? <DashPathEffect intervals={[3.4, 3.1]} /> : null}
+        </Path>
+      </Group>;
+    })}
     {tree.leaves.map(leaf => {
-      const path = petiole(leaf.start, leaf.base);
+      const path = curvePath(petioleCurve(leaf.start, leaf.base));
       return <Group key={leaf.id}>
         <Path path={path} style="stroke" strokeWidth={1.7} strokeCap="round" color="#162F3E" />
         <Path path={path} style="stroke" strokeWidth={0.8} color={leaf.placement === 'pending' ? '#C4EBFF' : '#B4BC86'} />
@@ -197,7 +245,7 @@ export default function NightVineCanvas({
   const atlas = useSafeSkiaImage(nightAssets.leaves, prepareLeafTexture);
   const tree = useMemo(() => makeNightVine(geometry, identity, sessionTypes, sessionQualities, groupedLeaves),
     [geometry, identity, sessionTypes, sessionQualities, groupedLeaves]);
-  const occlusion = useMemo(() => foreground(tree), [tree]);
+  const bands = useMemo(() => stemBands(tree), [tree]);
   const growth = temporaryLeaf(tree, sceneMode, progress);
   const { rootX, rootY, scale, potWidth } = nightViewport(tree, sceneMode, width, sceneHeight);
   const transform = [{ translateX: rootX }, { translateY: rootY }, { scale }];
@@ -211,7 +259,7 @@ export default function NightVineCanvas({
     <View style={frame}>
       <Canvas style={frame}>
         <Group transform={transform}>
-          <Foliage tree={tree} atlas={atlas.image} color={color} />
+          <Foliage tree={tree} bands={bands} atlas={atlas.image} color={color} />
           {growth ? <Growth leaf={growth} /> : null}
         </Group>
       </Canvas>
@@ -235,15 +283,20 @@ export default function NightVineCanvas({
           {!close ? <Group transform={[{ translateX: rootX }, { translateY: rootY }]}>
             <Pot image={pot.image} width={potWidth} />
           </Group> : null}
-          {tree.stake ? <Group transform={transform}><Bamboo height={tree.height} /></Group> : null}
+          {tree.stake ? <Group transform={transform}>
+            <Bamboo height={tree.height} />
+            <Group clip={bambooShape(tree.height)}>
+              <Path path={bands.stem} transform={[{ translateX: 1.4 }, { translateY: 3 }]} color="#291320" opacity={0.5} />
+            </Group>
+          </Group> : null}
         </Canvas>
         <View style={layer}>
           {windEnabled ? <TreeWind width={width} height={sceneHeight} rootY={rootY}
             crownHeight={tree.height * scale}>{moving}</TreeWind> : moving}
         </View>
         <Canvas style={layer}>
-          {tree.stake && occlusion ? <Group transform={transform}>
-            <Group clip={occlusion}><Bamboo height={tree.height} /></Group>
+          {tree.stake && bands.rear ? <Group transform={transform}>
+            <Group clip={bands.rear}><Bamboo height={tree.height} /></Group>
           </Group> : null}
           {!close ? <Group transform={[{ translateX: rootX }, { translateY: rootY }, { scale: potWidth / 1010 }]}>
             <Group clip={{ x: -180, y: 16, width: 360, height: 80 }}>

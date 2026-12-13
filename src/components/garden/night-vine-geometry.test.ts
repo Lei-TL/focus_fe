@@ -57,6 +57,46 @@ test('fiveGrowthStages keep the garden soil and pot fixed and leaf bases connect
   });
 });
 
+test('a mature vine leaves a central channel for the coil and keeps every scored blade', () => {
+  const data = snapshot(205000, 26, 6);
+  const tree = renderScene(data);
+  expect(tree.leaves.map(leaf => leaf.id).sort()).toEqual(data.sessions.map(session => session.sessionId).sort());
+  expect(tree.stemWidth).toBeGreaterThan(8);
+  expect(renderScene({ ...data, streak: 20 }).stemWidth).toBeGreaterThan(tree.stemWidth);
+  expect(tree.leaves[0].base).toEqual(tree.axis.at(-1)!.end);
+  const lower = tree.leaves.slice(1);
+  expect(lower.some(leaf => Math.abs(leaf.base.x) < 25 && leaf.length < 30)).toBe(true);
+  expect(lower.some(leaf => Math.abs(leaf.base.x) > 35 && leaf.length > 50)).toBe(true);
+  expect(tree.leaves.some(leaf => leaf.length > 50)).toBe(true);
+  expect(tree.leaves.some(leaf => leaf.length < 22)).toBe(true);
+  for (const [i, step] of tree.axis.entries()) {
+    if (!i) continue;
+    const previous = tree.axis[i - 1];
+    expect(step.start).toEqual(previous.end);
+    expect(step.control.x - step.start.x).toBeCloseTo(previous.end.x - previous.control2.x);
+    expect(step.control.y - step.start.y).toBeCloseTo(previous.end.y - previous.control2.y);
+  }
+});
+
+test.each([
+  { credit: 28000, count: 9, jobs: 3 },
+  { credit: 205000, count: 26, jobs: 6 },
+])('keeps all $count full-score blades within the crown and their shoulders clear of the stake', ({ credit, count, jobs }) => {
+  const data = snapshot(credit, count, jobs);
+  for (const session of data.sessions) session.qualityScore = 1;
+  const tree = renderScene(data);
+  expect(tree.leaves).toHaveLength(count);
+  expect(tree.leaves.every(leaf => leaf.quality === 1)).toBe(true);
+  const area = tree.leaves.reduce((sum, leaf) => sum + leaf.length * leaf.width, 0);
+  expect(area).toBeLessThanOrEqual(228 * tree.height * 0.5 + 0.01);
+  for (const leaf of tree.leaves) {
+    if (leaf.base === tree.axis.at(-1)!.end) continue;
+    // Sample the outer lobe behind the vein junction as the leaf droops.
+    const shoulder = Math.abs(leaf.base.x) - leaf.width * 0.37 * Math.abs(Math.sin(leaf.angle));
+    expect(shoulder).toBeGreaterThan(10);
+  }
+});
+
 test('temporaryLeafFollowsStem without persisting, moving the other leaves or escaping the crop', () => {
   for (const input of [snapshot(0, 0, 1), snapshot(2400, 2, 1), snapshot(9000, 5, 2),
     snapshot(28000, 9, 3), snapshot(85000, 16, 4), snapshot(205000, 26, 6)]) {
