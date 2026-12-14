@@ -6,7 +6,7 @@ Thử nghiệm độc lập cho Focus. Cần Node.js 22.13 trở lên. Không c�
 
 Trong thư mục này, dùng `node serve.cjs`, sau đó mở [Góc lập trình](http://127.0.0.1:54886/?dev=1) hoặc [So sánh 5 dáng](http://127.0.0.1:54886/). Có thể đổi cổng qua biến môi trường PORT. Máy chủ chỉ nghe tại 127.0.0.1.
 
-Bản ZIP có sẵn runtime CanvasKit 0.41.0 kèm giấy phép và bản sao nguyên trạng của vine-lsystem.ts. Trong workspace, máy chủ ưu tiên đọc trực tiếp ../../src/components/garden/vine-lsystem.ts và loại bỏ kiểu bằng stripTypeScriptTypes trong bộ nhớ. Tệp này cần có trong workspace hoặc được chép từ bản ZIP đến cạnh serve.cjs nếu checkout thiếu mã nguồn thử nghiệm đó. Máy chủ tìm CanvasKit trong runtime, node_modules cục bộ, ../../.codex_tmp/skia-web hoặc node_modules của FE. Có thể dùng thư mục runtime từ ZIP mà không cần cài thêm gì.
+Bản ZIP có sẵn runtime CanvasKit 0.41.0 kèm giấy phép và bản sao nguyên trạng của vine-lsystem.ts. Trong workspace, máy chủ ưu tiên đọc trực tiếp ../../src/components/garden/vine-lsystem.ts và loại bỏ kiểu bằng stripTypeScriptTypes trong bộ nhớ. Tệp này cần có trong workspace hoặc được chép từ bản ZIP đến cạnh serve.cjs nếu checkout thiếu mã nguồn thử nghiệm đó. Máy chủ và bộ kiểm thử ưu tiên CanvasKit trong thư mục runtime, sau đó tìm gói đã cài trực tiếp hoặc qua React Native Skia.
 
 Chạy `node --test layout.test.cjs paint.test.cjs` để kiểm tra tính xác định, kích thước, điểm nối, chuyển động và trạng thái đứng yên.
 

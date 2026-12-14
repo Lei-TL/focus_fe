@@ -7,10 +7,8 @@ const { stripTypeScriptTypes } = require('node:module');
 const port = Number(process.env.PORT || 54886);
 const file = (...names) => path.join(__dirname, ...names);
 const grammar = [file('../../src/components/garden/vine-lsystem.ts'), file('vine-lsystem.ts')].find(f=>fs.existsSync(f));
-const bin = [file('runtime'),file('node_modules/canvaskit-wasm/bin'),
-  file('../../.codex_tmp/skia-web/node_modules/canvaskit-wasm/bin'),
-  file('../../node_modules/canvaskit-wasm/bin')].find(p=>fs.existsSync(path.join(p,'canvaskit.wasm')));
-if (!grammar || !bin || !stripTypeScriptTypes) throw Error('Need Node >=22.13, vine-lsystem.ts and CanvasKit 0.41.0. See README.');
+const bin = path.dirname(require('./canvaskit.cjs'));
+if (!grammar || !fs.existsSync(path.join(bin, 'canvaskit.wasm')) || !stripTypeScriptTypes) throw Error('Need Node >=22.13, vine-lsystem.ts and CanvasKit 0.41.0. See README.');
 const types = {'.html':'text/html; charset=utf-8','.wasm':'application/wasm','.css':'text/css','.png':'image/png','.js':'text/javascript; charset=utf-8'};
 const paths = new Map(['index.html','style.css','lab.js','render.js','paint.js','layout.js',
   'art/window.png','art/pot.png','art/concept.png','art/leaves.png'].map(x=>['/'+x,file(x)]));

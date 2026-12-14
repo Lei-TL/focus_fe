@@ -1,4 +1,6 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+/* eslint-disable @typescript-eslint/no-require-imports */
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import * as Native from 'react-native';
 
 import FocusScreen from '@/app/(tabs)/focus';
 import type { WorkItemDetail } from '@/core/api/types';
@@ -6,6 +8,9 @@ import type { SessionContextValue } from '@/context/session-context';
 import type { SessionEventsEvidence } from '@/hooks/use-session-events';
 import { useWorkItems } from '@/hooks/use-work-items';
 import { SessionClientError } from '@/services/session-error';
+import { getWorkItemDetail } from '@/services/work-items-service';
+import { AppThemeProvider } from '@/theme/theme-context';
+import { lightColors } from '@/theme/tokens';
 import {
   alertsSupported,
   readSessionAlertDecision,
@@ -16,20 +21,24 @@ import {
 let mockSession: SessionContextValue;
 let mockFocusCallback: (() => void | (() => void)) | null = null;
 const mockPush = jest.fn();
+const mockNavigate = jest.fn();
 
 jest.mock('expo-router', () => ({
   useFocusEffect: (callback: () => void | (() => void)) => {
     mockFocusCallback = callback;
   },
-  useRouter: () => ({ push: mockPush }),
+  useRouter: () => ({ push: mockPush, navigate: mockNavigate }),
 }));
 
 jest.mock('@/context/session-context', () => ({
   useSession: () => mockSession,
+  useSessionClock: () => Date.now(),
 }));
 
+jest.mock('@/components/focus/ActiveGrowthTree', () => ({ __esModule: true, default: ({ sessionId, progress }: { sessionId: string; progress: number }) => require('react').createElement(require('react-native').Text, { testID: 'growth-input' }, `${sessionId}:${progress}`) }));
+
 jest.mock('@/context/auth-context', () => ({
-  useAuth: () => ({ profile: { defaultSessionMinutes: 50 } }),
+  useAuth: () => ({ profile: { id: 'a', defaultSessionMinutes: 50 } }),
 }));
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
@@ -52,6 +61,7 @@ jest.mock('@/services/session-alerts', () => ({
 jest.mock('@/hooks/use-work-items', () => ({
   useWorkItems: jest.fn(),
 }));
+jest.mock('@/services/work-items-service', () => ({ getWorkItemDetail: jest.fn() }));
 
 const useWorkItemsMock = useWorkItems as jest.MockedFunction<typeof useWorkItems>;
 const alertsSupportedMock = alertsSupported as jest.Mock;
@@ -114,12 +124,15 @@ function sessionValue(overrides: Partial<SessionContextValue> = {}): SessionCont
     state: { kind: 'idle' },
     isStarting: false,
     isEnding: false,
+    pauseState: { isPaused: false, pausedAtMs: null, accumulatedPausedMs: 0 },
     events: eventsValue(),
     recovery: { status: 'idle', message: null },
     checkedOnce: true,
     latestSessionByWorkItem: {},
     start: jest.fn(),
     end: jest.fn(),
+    pause: jest.fn(),
+    resumePause: jest.fn(),
     resume: jest.fn(),
     checkCurrent: jest.fn(),
     dismissResult: jest.fn(),
@@ -149,48 +162,97 @@ const activeSession = {
 };
 
 describe('FocusScreen', () => {
-  test('lists open work items and lets the user pick one to start', () => {
+  test('shows temporary tree progress alongside the session timer', () => {
+    jest.spyOn(Date, 'now').mockReturnValue(Date.parse(activeSession.serverStartTime) + 450_000);
+    sessionValue({ state: { kind: 'active', session: activeSession } });
     render(<FocusScreen />);
-
-    fireEvent.press(screen.getByTestId('focus-item-w1'));
-
-    expect(screen.getAllByText('Học React Native').length).toBeGreaterThan(0);
-    expect(screen.getByTestId('session-start')).toBeTruthy();
+    expect(screen.getByTestId('session-progress-tree')).toHaveAccessibilityValue({ min: 0, max: 100, now: 50 });
+    expect(screen.getByTestId('session-timer')).toHaveTextContent('07:30');
+    expect(screen.getByText(/minh họa tạm/i)).toBeTruthy();
+    expect(screen.getByTestId('growth-input')).toHaveTextContent('s1:0.5');
   });
 
-  test('shows an empty state when no work item is open', () => {
-    mockWorkItems({ items: [], totalCount: 0 });
+  test('passes server anchored overtime as full progress without ending the session', () => {
+    jest.spyOn(Date, 'now').mockReturnValue(Date.parse(activeSession.serverStartTime) + 1_000_000);
+    const context = sessionValue({ state: { kind: 'active', session: activeSession } });
+    render(<FocusScreen />);
+    expect(screen.getByTestId('growth-input')).toHaveTextContent('s1:1');
+    expect(screen.getByTestId('session-complete')).toBeTruthy();
+    expect(context.end).not.toHaveBeenCalled();
+  });
 
+  test.each([0, -1, NaN, Infinity, 0.5])('keeps the illustration at its base for invalid duration %s', (plannedSeconds) => {
+    jest.spyOn(Date, 'now').mockReturnValue(Date.parse(activeSession.serverStartTime) + 1000);
+    const context = sessionValue({ state: { kind: 'active', session: { ...activeSession, plannedSeconds } } });
+    render(<FocusScreen />);
+    expect(screen.getByTestId('growth-input')).toHaveTextContent('s1:0');
+    expect(screen.getByTestId('session-progress-tree')).toHaveAccessibilityValue({ min: 0, max: 100, now: 0 });
+    expect(screen.getByLabelText(/chưa có thời lượng dự kiến hợp lệ/i)).toBeTruthy();
+    expect(screen.getByTestId('session-timer')).toHaveTextContent('00:01');
+    expect(screen.getByTestId('session-elapsed')).toHaveTextContent('Mục tiêu --:--');
+    expect(screen.queryByTestId('session-overtime')).toBeNull();
+    expect(screen.getByTestId('session-complete')).toBeTruthy();
+    expect(screen.getByTestId('session-cancel')).toBeTruthy();
+    expect(context.end).not.toHaveBeenCalled();
+  });
+
+  test('offers the first open item without needing to navigate through the picker', () => {
+    mockWorkItems({ items: [item({ id: 'closed', status: 'Done', title: 'Đã xong' }), item()] });
+    render(<FocusScreen />);
+
+    expect(screen.getByRole('button', { name: 'Đổi công việc, Học React Native, Lập trình' })).toBeEnabled();
+    expect(screen.getByTestId('session-start')).toBeEnabled();
+    fireEvent.press(screen.getByTestId('focus-select-item'));
+    expect(screen.queryByText('Đã xong')).toBeNull();
+    expect(screen.getByTestId('focus-item-w1')).toBeChecked();
+  });
+
+  test('offers creation instead of a start when no work item is open', () => {
+    mockWorkItems({ items: [], totalCount: 0 });
     render(<FocusScreen />);
 
     expect(screen.getByTestId('focus-items-empty')).toBeTruthy();
+    expect(screen.queryByTestId('session-start')).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: 'Tạo công việc' }));
+    expect(mockPush).toHaveBeenCalledWith('/tasks/new');
   });
 
-  test('counts down from the server start time', () => {
-    const now = Date.parse('2026-10-20T01:05:00.000Z');
-    const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(now);
+  test('shows elapsed time from the server anchor and collapses to Workspace without ending', () => {
+    jest.spyOn(Date, 'now').mockReturnValue(Date.parse(activeSession.serverStartTime) + 1_908_000);
     sessionValue({
       state: {
         kind: 'active',
-        session: {
-          sessionId: 's1',
-          workItemId: 'w1',
-          workItemTitle: 'Học React Native',
-          serverStartTime: '2026-10-20T01:00:00.000Z',
-          plannedSeconds: 900,
-          clockOffsetMs: 0,
-        },
+        session: { ...activeSession, plannedSeconds: 3000, clockOffsetMs: 30_000 },
       },
     });
 
     render(<FocusScreen />);
 
-    expect(screen.getByTestId('session-timer')).toHaveTextContent('10:00');
+    expect(screen.getByTestId('session-timer')).toHaveTextContent('32:18');
+    expect(screen.getByTestId('session-elapsed')).toHaveTextContent('Mục tiêu 50 phút');
     expect(screen.getByTestId('session-active-title')).toHaveTextContent('Học React Native');
     expect(screen.getByTestId('session-complete')).toBeTruthy();
     expect(screen.getByTestId('session-cancel')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('session-collapse'));
+    expect(mockNavigate).toHaveBeenCalledWith('/(tabs)/tasks');
+    expect(mockSession.start).not.toHaveBeenCalled();
+    expect(mockSession.end).not.toHaveBeenCalled();
+  });
 
-    nowSpy.mockRestore();
+  test('shows 50:00 then 50:01 without auto-ending at the target', () => {
+    const start = Date.parse(activeSession.serverStartTime);
+    const now = jest.spyOn(Date, 'now').mockReturnValue(start + 3_000_000);
+    sessionValue({ state: { kind: 'active', session: { ...activeSession, plannedSeconds: 3000 } } });
+    const view = render(<FocusScreen />);
+    expect(screen.getByTestId('session-timer')).toHaveTextContent(/^50:00$/);
+    expect(screen.getByTestId('session-elapsed')).toHaveTextContent('Đã đủ 50 phút');
+    expect(screen.queryByTestId('session-overtime')).toBeNull();
+    expect(screen.getByRole('progressbar')).toHaveAccessibilityValue({ now: 100 });
+    now.mockReturnValue(start + 3_001_000);
+    view.rerender(<FocusScreen />);
+    expect(screen.getByTestId('session-timer')).toHaveTextContent(/^50:01$/);
+    expect(screen.getByTestId('session-overtime')).toHaveTextContent(/^Đã quá mục tiêu 00:01\./);
+    expect(mockSession.end).not.toHaveBeenCalled();
   });
 
   test('shows the persisted gross duration', () => {
@@ -213,6 +275,28 @@ describe('FocusScreen', () => {
 
     expect(screen.getByTestId('session-result-status')).toHaveTextContent('Đã hủy');
     expect(screen.getByTestId('session-result-gross')).toHaveTextContent('03:05');
+    expect(screen.queryByTestId('session-result-garden')).toBeNull();
+  });
+
+  test('shows persisted scoring on the result screen in the system palette', () => {
+    jest.spyOn(Native, 'useColorScheme').mockReturnValue('light');
+    sessionValue({ state: { kind: 'result', result: {
+      sessionId: 's1', workItemId: 'w1', workItemTitle: 'Việc chính', status: 'Completed',
+      grossSeconds: 185, serverStartTime: '2026-10-20T01:00:00Z', serverEndTime: '2026-10-20T01:03:05Z',
+      scoringStatus: 'Scored', scoringFlags: [], effectiveSeconds: 125,
+      qualityScore: 0.82, creditedSeconds: 0, growthDelta: 0,
+    } } });
+    render(<AppThemeProvider mode="system"><FocusScreen /></AppThemeProvider>);
+    expect(screen.getByTestId('session-result-reward')).toHaveTextContent(
+      'Phiên chưa đủ ngưỡng tính điểm lá, nhưng đã được lưu vào lịch sử.'
+    );
+    expect(screen.getByTestId('scoring-summary-line')).toHaveTextContent('Chất lượng 82% · 00:00 được tính');
+    fireEvent.press(screen.getByTestId('scoring-details-toggle'));
+    expect(screen.getByTestId('scoring-quality')).toHaveTextContent('82%');
+    expect(screen.getByTestId('scoring-quality')).toHaveStyle({ color: lightColors.text });
+    expect(screen.getByText('Chất lượng')).toHaveStyle({ color: lightColors.muted });
+    expect(screen.getByTestId('scoring-effective')).toHaveTextContent('02:05');
+    expect(screen.getByTestId('scoring-credited')).toHaveTextContent('00:00');
   });
 
   test('opens the running session after a 409 start conflict', async () => {
@@ -227,7 +311,6 @@ describe('FocusScreen', () => {
     sessionValue({ start, resume });
 
     const view = render(<FocusScreen />);
-    fireEvent.press(screen.getByTestId('focus-item-w1'));
     fireEvent.press(screen.getByTestId('session-start'));
 
     const openActive = await screen.findByTestId('session-open-active');
@@ -290,6 +373,7 @@ describe('FocusScreen', () => {
     mockWorkItems({ refresh });
 
     render(<FocusScreen />);
+    fireEvent.press(screen.getByTestId('focus-select-item'));
     fireEvent.press(screen.getByTestId('focus-items-refresh'));
 
     expect(refresh).toHaveBeenCalledTimes(1);
@@ -308,11 +392,11 @@ describe('FocusScreen', () => {
     });
 
     render(<FocusScreen />);
-    fireEvent.press(screen.getByTestId('focus-item-w1'));
     fireEvent.press(screen.getByTestId('session-start'));
     expect(await screen.findByTestId('session-start-error')).toBeTruthy();
 
-    fireEvent.press(screen.getByTestId('focus-session-close'));
+    expect(screen.getByTestId('session-start')).toBeDisabled();
+    fireEvent.press(screen.getByTestId('focus-select-item'));
     fireEvent.press(screen.getByTestId('focus-item-w2'));
 
     expect(screen.queryByTestId('session-start-error')).toBeNull();
@@ -346,7 +430,7 @@ describe('FocusScreen', () => {
     sessionValue({ state: { kind: 'active', session: activeSession } });
 
     const view = render(<FocusScreen />);
-    expect(screen.getByTestId('session-timer')).toHaveTextContent('10:00');
+    expect(screen.getByTestId('session-timer')).toHaveTextContent('05:00');
 
     nowSpy.mockReturnValue(Date.parse('2026-10-20T01:10:00.000Z'));
     sessionValue({
@@ -365,27 +449,8 @@ describe('FocusScreen', () => {
     });
     view.rerender(<FocusScreen />);
 
-    expect(screen.getByTestId('session-timer')).toHaveTextContent('05:00');
+    expect(screen.getByTestId('session-timer')).toHaveTextContent('10:00');
     nowSpy.mockRestore();
-  });
-
-  test('clears the clock interval on unmount', () => {
-    jest.useFakeTimers();
-    sessionValue({ state: { kind: 'active', session: activeSession } });
-    const setSpy = jest.spyOn(globalThis, 'setInterval');
-    const clearSpy = jest.spyOn(globalThis, 'clearInterval');
-
-    try {
-      const view = render(<FocusScreen />);
-      const intervalId = setSpy.mock.results[0]?.value;
-
-      view.unmount();
-
-      expect(intervalId).toBeDefined();
-      expect(clearSpy).toHaveBeenCalledWith(intervalId);
-    } finally {
-      jest.useRealTimers();
-    }
   });
 
   test('flags a session that runs past the planned duration without ending it', () => {
@@ -405,12 +470,12 @@ describe('FocusScreen', () => {
 
     render(<FocusScreen />);
 
-    expect(screen.getByTestId('session-overtime')).toHaveTextContent(/quá thời gian dự kiến/);
+    expect(screen.getByTestId('session-overtime')).toHaveTextContent(/quá mục tiêu/);
     expect(screen.getByTestId('session-overtime')).toHaveTextContent(/05:00/);
     // The app does not promise the session runs forever: the backend worker
     // closes an abandoned session after the two-hour grace period (Cancelled).
     expect(screen.getByTestId('session-overtime')).toHaveTextContent(
-      /Máy chủ sẽ tự kết\s*thúc phiên sau tối đa 2 giờ ân hạn/
+      /Sau tối đa 2 giờ nữa phiên sẽ\s*tự đóng/
     );
     expect(screen.getByTestId('session-overtime')).toHaveTextContent(/đã hủy/);
     expect(screen.getByTestId('session-overtime')).toHaveTextContent(/kết thúc chủ động/);
@@ -426,12 +491,13 @@ describe('FocusScreen', () => {
       jest.setSystemTime(Date.parse('2026-10-20T01:20:00.000Z'));
       sessionValue({ state: { kind: 'active', session: activeSession } });
 
-      render(<FocusScreen />);
+      const view = render(<FocusScreen />);
       expect(screen.getByTestId('session-overtime')).toHaveTextContent(/05:00/);
 
       await act(async () => {
         await jest.advanceTimersByTimeAsync(120_000);
       });
+      view.rerender(<FocusScreen />);
 
       // The timer kept running (overtime grew) and no end request was fired:
       // ending stays a user decision.
@@ -456,14 +522,17 @@ describe('FocusScreen', () => {
   });
 
   test('reports a failed current check and retries it on demand', () => {
+    jest.spyOn(Native, 'useColorScheme').mockReturnValue('light');
     const checkCurrent = jest.fn();
     sessionValue({
       recovery: { status: 'unavailable', message: 'Không kiểm tra được phiên đang chạy.' },
       checkCurrent,
     });
 
-    render(<FocusScreen />);
+    render(<AppThemeProvider mode="system"><FocusScreen /></AppThemeProvider>);
 
+    expect(screen.getByTestId('session-recovery-title')).toHaveStyle({ color: lightColors.text });
+    expect(screen.getByTestId('session-recovery-message')).toHaveStyle({ color: lightColors.muted });
     expect(screen.getByTestId('session-recovery-title')).toHaveTextContent(
       /Không kiểm tra được phiên/
     );
@@ -516,7 +585,8 @@ describe('FocusScreen', () => {
     render(<FocusScreen />);
 
     expect(screen.queryByTestId('session-checking-message')).toBeNull();
-    expect(screen.getByTestId('focus-item-w1')).toBeTruthy();
+    expect(screen.getByText('Học React Native')).toBeTruthy();
+    expect(screen.getByTestId('session-start')).toBeDisabled();
   });
 
   test('shows the server conflict without replacing the running session', () => {
@@ -531,15 +601,11 @@ describe('FocusScreen', () => {
     expect(screen.getByTestId('session-recovery-title')).toHaveTextContent(/chưa đồng bộ/);
   });
 
-  test('links the current and finished session to the result route', () => {
+  test('links the finished session to the result route and hides active detail clutter', () => {
     sessionValue({ state: { kind: 'active', session: activeSession } });
     const activeView = render(<FocusScreen />);
 
-    fireEvent.press(screen.getByTestId('session-active-detail'));
-    expect(mockPush).toHaveBeenCalledWith({
-      pathname: '/session/[id]',
-      params: { id: 's1' },
-    });
+    expect(screen.queryByTestId('session-active-detail')).toBeNull();
     activeView.unmount();
 
     mockPush.mockClear();
@@ -564,48 +630,96 @@ describe('FocusScreen', () => {
       pathname: '/session/[id]',
       params: { id: 's1' },
     });
+    expect(screen.queryByText(/đã thêm một lá/i)).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: 'Xem trong Vườn' }));
+    expect(mockNavigate).toHaveBeenCalledWith('/(tabs)/garden');
   });
 
-  test('opens the duration setup in a bottom sheet only after a selection', () => {
+  test('keeps the chosen minutes while changing the work item and starts only that item', async () => {
     mockWorkItems({
       items: [item(), item({ id: 'w2', title: 'Viết báo cáo' })],
       totalCount: 2,
     });
 
     render(<FocusScreen />);
-    expect(screen.queryByTestId('focus-session-panel')).toBeNull();
-    expect(screen.queryByTestId('session-start')).toBeNull();
-
+    fireEvent.press(screen.getByTestId('session-duration'));
+    fireEvent.press(screen.getByTestId('session-duration-25'));
+    fireEvent.press(screen.getByRole('button', { name: 'Áp dụng' }));
+    fireEvent.press(screen.getByTestId('focus-select-item'));
     fireEvent.press(screen.getByTestId('focus-item-w2'));
 
-    const panel = screen.getByTestId('focus-session-panel');
-    expect(within(panel).getByText('Viết báo cáo')).toBeTruthy();
-    expect(within(panel).getByTestId('session-start')).toBeTruthy();
-    expect(screen.getByTestId('focus-item-w2').props.accessibilityState?.selected).toBe(true);
-
-    fireEvent.press(screen.getByTestId('focus-session-close'));
-
-    expect(screen.queryByTestId('focus-session-panel')).toBeNull();
-    expect(screen.getByTestId('focus-item-w2').props.accessibilityState?.selected).toBe(false);
-
-    // The sheet is reusable: selecting another item opens it with that item.
-    fireEvent.press(screen.getByTestId('focus-item-w1'));
-    expect(
-      within(screen.getByTestId('focus-session-panel')).getByText('Học React Native')
-    ).toBeTruthy();
+    expect(screen.queryByTestId('focus-items-sheet')).toBeNull();
+    expect(screen.getByText('Viết báo cáo')).toBeTruthy();
+    expect(screen.getByTestId('session-duration')).toHaveTextContent('25 phút');
+    expect(mockSession.start).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.press(screen.getByTestId('session-start')); });
+    expect(mockSession.start).toHaveBeenCalledWith({
+      workItemId: 'w2', workItemTitle: 'Viết báo cáo', plannedSeconds: 1500,
+    });
   });
 
-  test('dismisses the duration setup sheet from the backdrop', () => {
-    render(<FocusScreen />);
+  test.each(['Open', 'Done'] as const)('rechecks the page two selection after a refresh returns only page one (%s)', async status => {
+    const selected = { ...item({ id: 'w21', title: 'Việc 21' }), dependsOnWorkItemIds: [] };
+    mockWorkItems({ items: [item(), selected] });
+    const view = render(<FocusScreen />);
+    fireEvent.press(screen.getByTestId('focus-select-item'));
+    fireEvent.press(screen.getByTestId('focus-item-w21'));
+    fireEvent.press(screen.getByTestId('session-duration-increase'));
+
+    let resolve!: (value: typeof selected) => void;
+    jest.mocked(getWorkItemDetail).mockReturnValueOnce(new Promise(done => { resolve = done; }));
+    mockWorkItems({ items: [item()], hasMore: true });
+    view.rerender(<FocusScreen />);
+    expect(screen.getByTestId('session-start')).toBeDisabled();
+    expect(screen.getByTestId('session-duration')).toHaveTextContent('55 phút');
+    expect(getWorkItemDetail).toHaveBeenCalledWith('w21', expect.any(AbortSignal));
+    await act(async () => { resolve({ ...selected, title: 'Việc 21 mới', status }); });
+    if (status === 'Done') {
+      expect(screen.getByTestId('session-start')).toBeDisabled();
+      expect(mockSession.start).not.toHaveBeenCalled();
+      fireEvent.press(screen.getByTestId('focus-select-item'));
+      fireEvent.press(screen.getByTestId('focus-item-w1'));
+    }
+    expect(screen.getByTestId('session-start')).toBeEnabled();
+    await act(async () => { fireEvent.press(screen.getByTestId('session-start')); });
+    expect(mockSession.start).toHaveBeenCalledWith({
+      workItemId: status === 'Open' ? 'w21' : 'w1',
+      workItemTitle: status === 'Open' ? 'Việc 21 mới' : item().title,
+      plannedSeconds: 3300,
+    });
+  });
+
+  test('a late detail response cannot overwrite the replacement chosen while rechecking', async () => {
+    const selected = { ...item({ id: 'w21', title: 'Việc 21' }), dependsOnWorkItemIds: [] };
+    mockWorkItems({ items: [item(), selected] });
+    const view = render(<FocusScreen />);
+    fireEvent.press(screen.getByTestId('focus-select-item'));
+    fireEvent.press(screen.getByTestId('focus-item-w21'));
+    let resolve!: (value: typeof selected) => void;
+    jest.mocked(getWorkItemDetail).mockReturnValueOnce(new Promise(done => { resolve = done; }));
+    mockWorkItems({ items: [item()], hasMore: true });
+    view.rerender(<FocusScreen />);
+    fireEvent.press(screen.getByTestId('focus-select-item'));
     fireEvent.press(screen.getByTestId('focus-item-w1'));
+    expect(jest.mocked(getWorkItemDetail).mock.calls[0][1]?.aborted).toBe(true);
+    await act(async () => { resolve(selected); });
+    await act(async () => { fireEvent.press(screen.getByTestId('session-start')); });
+    expect(mockSession.start).toHaveBeenCalledWith(expect.objectContaining({ workItemId: 'w1' }));
+  });
 
-    expect(screen.getByTestId('focus-session-panel')).toBeTruthy();
+  test('loads more open items and keeps the current selection when dismissing the picker', () => {
+    const loadMore = jest.fn();
+    mockWorkItems({ hasMore: true, loadMore });
+    render(<FocusScreen />);
+    fireEvent.press(screen.getByTestId('focus-select-item'));
+    fireEvent.press(screen.getByTestId('focus-load-more'));
+    expect(loadMore).toHaveBeenCalledTimes(1);
     fireEvent.press(
-      screen.getByTestId('focus-session-panel-backdrop', { includeHiddenElements: true })
+      screen.getByTestId('focus-items-sheet-backdrop', { includeHiddenElements: true })
     );
-
-    expect(screen.queryByTestId('focus-session-panel')).toBeNull();
-    expect(screen.getByTestId('focus-item-w1').props.accessibilityState?.selected).toBe(false);
+    expect(screen.queryByTestId('focus-items-sheet')).toBeNull();
+    expect(screen.getByText('Học React Native')).toBeTruthy();
+    expect(mockSession.start).not.toHaveBeenCalled();
   });
 
   test('asks for confirmation before completing or cancelling a session', async () => {
@@ -671,7 +785,6 @@ describe('FocusScreen notification permission prompt', () => {
 
   /** Start a session and let the provider report it running, as on a device. */
   async function startAndShowPrompt(view: ReturnType<typeof render>) {
-    fireEvent.press(screen.getByTestId('focus-item-w1'));
     fireEvent.press(screen.getByTestId('session-start'));
     await waitFor(() => expect(mockSession.start).toHaveBeenCalledTimes(1));
     sessionValue({
@@ -722,7 +835,6 @@ describe('FocusScreen notification permission prompt', () => {
     readDecisionMock.mockResolvedValue('granted');
     sessionValue({ start, state: { kind: 'idle' } });
     view.rerender(<FocusScreen />);
-    fireEvent.press(screen.getByTestId('focus-item-w1'));
     fireEvent.press(screen.getByTestId('session-start'));
     await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
     sessionValue({ start, state: { kind: 'active', session: activeSession } });
@@ -749,7 +861,6 @@ describe('FocusScreen notification permission prompt', () => {
     readDecisionMock.mockResolvedValue('declined');
     sessionValue({ start, state: { kind: 'idle' } });
     view.rerender(<FocusScreen />);
-    fireEvent.press(screen.getByTestId('focus-item-w1'));
     fireEvent.press(screen.getByTestId('session-start'));
     await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
     sessionValue({ start, state: { kind: 'active', session: activeSession } });
@@ -810,7 +921,6 @@ describe('FocusScreen notification permission prompt', () => {
     alertsSupportedMock.mockReturnValue(false);
 
     const view = render(<FocusScreen />);
-    fireEvent.press(screen.getByTestId('focus-item-w1'));
     fireEvent.press(screen.getByTestId('session-start'));
     await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
 
@@ -822,11 +932,59 @@ describe('FocusScreen notification permission prompt', () => {
     alertsSupportedMock.mockReturnValue(true);
     sessionValue({ start });
     view.rerender(<FocusScreen />);
-    fireEvent.press(screen.getByTestId('focus-item-w1'));
     fireEvent.press(screen.getByTestId('session-start'));
     await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
 
     expect(readDecisionMock).not.toHaveBeenCalled();
     expect(screen.queryByTestId('session-alerts-permission-dialog')).toBeNull();
+  });
+
+  test('toggles timer between count-up and countdown and handles pause/resume', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-10-20T01:10:00Z'));
+    const pause = jest.fn();
+    const resumePause = jest.fn();
+    sessionValue({
+      state: {
+        kind: 'active',
+        session: {
+          sessionId: 's1',
+          workItemId: 'w1',
+          workItemTitle: 'Tập trung',
+          serverStartTime: '2026-10-20T01:00:00Z',
+          plannedSeconds: 1500,
+          clockOffsetMs: 0,
+        },
+      },
+      pause,
+      resumePause,
+    });
+
+    const view = render(<FocusScreen />);
+    expect(screen.getByTestId('session-timer')).toHaveTextContent('10:00');
+    fireEvent.press(screen.getByTestId('session-timer-toggle'));
+    expect(screen.getByTestId('session-timer')).toHaveTextContent('15:00');
+    fireEvent.press(screen.getByTestId('session-timer-toggle'));
+    expect(screen.getByTestId('session-timer')).toHaveTextContent('10:00');
+
+    fireEvent.press(screen.getByTestId('session-pause'));
+    expect(pause).toHaveBeenCalledTimes(1);
+
+    sessionValue({
+      state: mockSession.state,
+      pauseState: {
+        isPaused: true,
+        pausedAtMs: Date.parse('2026-10-20T01:09:00Z'),
+        accumulatedPausedMs: 0,
+      },
+      pause,
+      resumePause,
+    });
+    view.rerender(<FocusScreen />);
+    expect(screen.getByTestId('session-pause-status')).toHaveTextContent('Đang tạm dừng · còn 04:00');
+    expect(screen.getByTestId('session-timer')).toHaveTextContent('09:00');
+    fireEvent.press(screen.getByTestId('session-resume'));
+    expect(resumePause).toHaveBeenCalledTimes(1);
+    jest.useRealTimers();
   });
 });

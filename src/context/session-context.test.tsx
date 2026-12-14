@@ -1,7 +1,9 @@
 import { useEffect } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, render, waitFor } from '@testing-library/react-native';
-import { AppState, Text } from 'react-native';
+import { AppState, Text, type AppStateStatus } from 'react-native';
 
+import type { SessionEventInput } from '@/core/api/types';
 import {
   SessionProvider,
   useSession,
@@ -114,6 +116,18 @@ beforeEach(() => {
 });
 
 describe('SessionProvider', () => {
+  test('retains persisted scoring fields when a session ends', async () => {
+    startMock.mockResolvedValue(started);
+    endMock.mockResolvedValue({ ...ended, effectiveSeconds: 123, qualityScore: 0.8,
+      creditedSeconds: 0, growthDelta: 0, scoringStatus: 'Scored', scoringFlags: ['IncompleteHeartbeat'] });
+    renderProvider();
+    await act(async () => { await captured?.start(input); });
+    await act(async () => { await captured?.end('Completed'); });
+    expect(captured?.state).toMatchObject({ kind: 'result', result: {
+      effectiveSeconds: 123, qualityScore: 0.8, creditedSeconds: 0,
+      growthDelta: 0, scoringStatus: 'Scored', scoringFlags: ['IncompleteHeartbeat'],
+    } });
+  });
   test('stores the active session returned by the server', async () => {
     startMock.mockResolvedValue(started);
 
@@ -210,6 +224,12 @@ describe('SessionProvider', () => {
       ...ended,
       status: 'Completed',
       grossSeconds: 125,
+      effectiveSeconds: 100,
+      qualityScore: 0.6,
+      growthDelta: 50,
+      creditedSeconds: 100,
+      scoringStatus: 'Scored',
+      scoringFlags: ['IncompleteHeartbeat'],
     });
 
     renderProvider();
@@ -223,7 +243,9 @@ describe('SessionProvider', () => {
     expect(detailMock).toHaveBeenCalledWith('s1');
     expect(captured?.state).toMatchObject({
       kind: 'result',
-      result: { grossSeconds: 125, status: 'Completed' },
+      result: { grossSeconds: 125, status: 'Completed', effectiveSeconds: 100,
+        qualityScore: 0.6, growthDelta: 50, creditedSeconds: 100,
+        scoringStatus: 'Scored', scoringFlags: ['IncompleteHeartbeat'] },
     });
   });
 
@@ -380,6 +402,133 @@ describe('SessionProvider event stream', () => {
 
   afterEach(() => {
     jest.useRealTimers();
+  });
+
+  describe('pause expiry', () => {
+    const addListener = AppState.addEventListener as unknown as jest.Mock;
+    const originalListener = addListener.getMockImplementation();
+    const originalState = AppState.currentState;
+    const listeners = new Set<(state: AppStateStatus) => void>();
+    const pauseKey = 'focus.session.pause.v1:s1';
+
+    beforeEach(() => {
+      AppState.currentState = 'active';
+      addListener.mockImplementation((_event, handler) => {
+        listeners.add(handler);
+        return { remove: () => listeners.delete(handler) };
+      });
+      currentMock.mockResolvedValue({ ...started, serverNow: started.serverStartTime });
+    });
+
+    afterEach(async () => {
+      AppState.currentState = originalState;
+      addListener.mockImplementation(originalListener);
+      listeners.clear();
+      await AsyncStorage.removeItem(pauseKey);
+    });
+
+    async function mountSession(secondsAlreadyPaused?: number) {
+      if (secondsAlreadyPaused !== undefined) {
+        await AsyncStorage.setItem(pauseKey, JSON.stringify({
+          isPaused: true,
+          pausedAtMs: base - secondsAlreadyPaused * 1000,
+          accumulatedPausedMs: 0,
+        }));
+      }
+      renderProvider();
+      await act(async () => {});
+      expect(captured?.state.kind).toBe('active');
+    }
+
+    async function moveTo(state: AppStateStatus) {
+      await act(async () => {
+        AppState.currentState = state;
+        listeners.forEach((listener) => listener(state));
+      });
+    }
+
+    async function advance(seconds: number) {
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(seconds * 1000);
+      });
+    }
+
+    function timeline() {
+      return recordMock.mock.calls.flatMap(([, batch]) =>
+        (batch as SessionEventInput[]).map(({ type, clientTs }) =>
+          `${type}@${(Date.parse(clientTs) - base) / 1000}`
+        )
+      );
+    }
+
+    test('keeps only the ten foreground heartbeats in the 783-second session', async () => {
+      await mountSession();
+      await advance(301);
+      act(() => captured?.pause());
+      await advance(1);
+      await moveTo('background');
+      await advance(299);
+      expect(captured?.pauseState.isPaused).toBe(false);
+      await advance(181);
+      await moveTo('active');
+      await advance(1);
+      expect(timeline()).toEqual([
+        'Heartbeat@30', 'Heartbeat@60', 'Heartbeat@90', 'Heartbeat@120', 'Heartbeat@150',
+        'Heartbeat@180', 'Heartbeat@210', 'Heartbeat@240', 'Heartbeat@270', 'Heartbeat@300',
+        'Paused@301', 'Background@302', 'Resumed@601', 'Foreground@782',
+      ]);
+      await advance(60);
+      expect(timeline().slice(14)).toEqual(['Heartbeat@812', 'Heartbeat@842']);
+    });
+
+    test('restoring an expired pause in the background waits for active before the first tick', async () => {
+      AppState.currentState = 'background';
+      await mountSession(302);
+      await advance(61);
+      expect(timeline()).toEqual(['Resumed@0']);
+      await moveTo('active');
+      await advance(61);
+      expect(timeline()).toEqual(['Resumed@0', 'Foreground@61', 'Heartbeat@91', 'Heartbeat@121']);
+    });
+
+    test('returns early without ending the pause and restarts the cadence at expiry', async () => {
+      await mountSession();
+      act(() => captured?.pause());
+      await moveTo('background');
+      await advance(10);
+      await moveTo('active');
+      await advance(61);
+      expect(captured?.pauseState.isPaused).toBe(true);
+      expect(timeline()).toEqual(['Paused@0', 'Background@0', 'Foreground@10']);
+      await advance(290);
+      expect(timeline()).toEqual([
+        'Paused@0', 'Background@0', 'Foreground@10', 'Resumed@300', 'Heartbeat@330', 'Heartbeat@360',
+      ]);
+    });
+
+    test('resumes once on return when background timers were suspended', async () => {
+      await mountSession();
+      act(() => captured?.pause());
+      await moveTo('background');
+      jest.setSystemTime(base + 331_000);
+      await moveTo('active');
+      await advance(61);
+      expect(timeline()).toEqual([
+        'Paused@0', 'Background@0', 'Foreground@331', 'Resumed@331', 'Heartbeat@361', 'Heartbeat@391',
+      ]);
+    });
+
+    test('restores remaining pause time and ignores an iOS inactive transition', async () => {
+      await mountSession(5);
+      await advance(61);
+      expect(captured?.pauseState.isPaused).toBe(true);
+      expect(timeline()).toEqual([]);
+      await moveTo('inactive');
+      await advance(265);
+      await moveTo('active');
+      await advance(30);
+      expect(timeline()).toEqual(['Resumed@295', 'Heartbeat@325', 'Heartbeat@355']);
+    });
   });
 
   test('resumeDoesNotCreateSecondSession even if another screen requests a start', async () => {

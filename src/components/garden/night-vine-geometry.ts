@@ -127,12 +127,19 @@ function placeBlade(placed: Blade[], start: Point, side: number, length: number,
   // blades tip-to-base, which a single centre distance cannot detect.
   const occupied = placed.map(blade => bladeFootprint(blade));
   const mature = height >= gardenVineHeight(4);
-  const extent = mature ? (side > 0 ? 105 : 123) : (side > 0 ? 116 : 137);
+  const hRatio = clamp(-start.y / Math.max(1, height), 0, 1);
+  // Taper the crown into a natural teardrop/pyramid silhouette instead of a
+  // flat vertical wall: narrower near the pot, fullest in mid-canopy, tapering at the tip.
+  const crownTaper = mature
+    ? (hRatio < 0.35 ? 0.80 + (hRatio / 0.35) * 0.24 : 1.04 - ((hRatio - 0.35) / 0.65) * 0.46)
+    : 1;
+  const baseExtent = mature ? (side > 0 ? 105 : 123) : (side > 0 ? 116 : 137);
+  const extent = Math.max(38, baseExtent * crownTaper);
   const reaches = mature ? [11, 19, 28, 40, 52, 68, 85] : [18, 29, 44, 63, 82, 105];
   const clearance = mature ? 6 : 3;
   let best = { base: start, angle: tilt, side, length, width };
   let cost = Infinity;
-  for (const angle of [tilt, tilt - 0.30, tilt + 0.31, tilt - 0.52]) {
+  for (const angle of [tilt, tilt - 0.36, tilt + 0.34, tilt - 0.58, tilt + 0.54]) {
     const dx = length * Math.cos(angle);
     const dy = length * Math.sin(angle);
     const right = Math.max(dx, dx * 0.44 + radius * Math.abs(Math.sin(angle)));
@@ -142,11 +149,11 @@ function placeBlade(placed: Blade[], start: Point, side: number, length: number,
     const inner = height < gardenVineHeight(3) ? 0
       : 11 + Math.hypot(0.12 * dx, 0.44 * width * Math.sin(angle));
     for (const reach of reaches) {
-      const x = side * Math.min(Math.max(inner, reach * spread + 3), extent - right);
+      const x = side * Math.min(Math.max(inner, reach * spread + 3), Math.max(inner, extent - right));
       for (const offset of [-10, -23, -39, -58, 4, 21, 39, -77]) {
         const y = clamp(start.y + offset * spread, -height + radius * 0.86, -bottom - (mature ? 24 : 8));
         const cy = y + dy * 0.44;
-        let penalty = Math.hypot(x - start.x, y - start.y) + Math.abs(tilt - angle) * 27;
+        let penalty = Math.hypot(x - start.x, y - start.y) + Math.abs(tilt - angle) * 24;
         if (mature) {
           // Let the folded blades tuck in beside the stem, while the broad
           // shoulders fan out. Avoid very long horizontal petioles.
@@ -156,7 +163,7 @@ function placeBlade(placed: Blade[], start: Point, side: number, length: number,
         }
         if (y > start.y) penalty += (y - start.y) * 0.8;
         if (side * (x - start.x) < 4) penalty += 24;
-        if (angle < 0 && !small) penalty += 12;
+        if (angle < 0 && !small && hRatio < 0.72) penalty += 10;
         // Reserve the growing tip in both views, even when the timer is hidden.
         if (side > 0 && !small && cy < -height + 36 + radius) penalty += 125;
         if (penalty >= cost) continue;
@@ -201,9 +208,12 @@ export function makeNightVine(geometry: MonthlyTreeGeometry, identity: VineIdent
     const parent = axis.find(step => step.id === edge.parentId)!;
     const start = vinePoint(parent, edge.parentT);
     const terminalShoot = terminal?.parentId === edge.id;
-    const reach = level < 4 ? (edge.end.x - edge.start.x) * 0.39
+    const reach = level < 4
+      ? (edge.end.x - edge.start.x) * (level === 2 ? 0.31 : 0.37)
       : sideOf(edge) * (terminalShoot ? 24 : 18 + Math.abs(edge.end.x - edge.start.x) * 0.30) - start.x;
-    const rise = terminalShoot ? start.y - tip.y - 5 : Math.min((edge.start.y - edge.end.y) * 0.8, start.y - tip.y);
+    const rise = terminalShoot
+      ? start.y - tip.y - 5
+      : Math.min((edge.start.y - edge.end.y) * (level === 2 ? 1.15 : 0.85), start.y - tip.y);
     const end = { x: start.x + reach, y: start.y - rise };
     return {
       ...edge, start, end,
@@ -211,22 +221,28 @@ export function makeNightVine(geometry: MonthlyTreeGeometry, identity: VineIdent
       control2: { x: end.x - reach * 0.32, y: end.y + rise * 0.58 },
     };
   });
+  const shootById = new Map(shoots.map(item => [item.id, item]));
   const placed: Blade[] = [];
-  // Space grows with stem height. Preserve larger hero leaves on a sparser
-  // vine and leave sky between leaves when a month fills up.
-  const density = Math.min(1, Math.sqrt((level * 3 + 1) / Math.max(1, graph.leaves.length)));
-  const crowding = level >= 4 ? clamp((graph.leaves.length - 10) / 16, 0, 1) : 0;
+  // Scale leaf size progressively across all 5 levels while keeping negative space
+  // in crowded mature crowns via selective hero/baby size variation rather than shrinking all leaves.
+  const density = Math.min(1, Math.sqrt((level * 5 + 3) / Math.max(1, graph.leaves.length)));
+  const crowding = level >= 4 ? clamp((graph.leaves.length - 12) / 18, 0, 1) : 0;
+  const maturity = [0.44, 0.62, 0.80, 0.94, 1.04][level - 1];
   const blades = graph.leaves.map(node => {
     const source = byId.get(node.id)!;
     const quality = storedQuality(source, qualities?.get(node.id));
     const taskType = types?.get(node.id) ?? null;
     const sprite = nightLeafSprite(quality, taskType, Math.floor(vineHash(node.id) * 2));
     const aspect = getTypeLeafStyle(taskType).aspect;
-    const maturity = level < 3 ? 0.82 : 0.53 + 0.09 * level;
-    // On a crowded vine keep the broad mature blades. Fold the younger
-    // blades more tightly so that the sky shows through between sprays.
-    const score = quality ?? 0.32;
-    const length = (30 + 54 * score) * maturity * density * (1 - crowding * 0.35 * (1 - score));
+    const score = quality ?? 0.35;
+    const shoot = shootById.get(node.parentId)!;
+    const attach = vinePoint(shoot, node.t);
+    const hRatio = clamp(-attach.y / Math.max(1, height), 0, 1);
+    const organicVar = 0.82 + 0.36 * vineHash(key + node.id + ':size');
+    // Lower/mid hero blades grow lush; upper tip blades stay smaller & younger.
+    const heightScale = level >= 3 ? 1.10 - 0.32 * hRatio : 1;
+    const crowdScale = 1 - crowding * (0.14 + 0.32 * hRatio) * (1 - score * 0.6);
+    const length = (30 + 52 * score) * maturity * density * organicVar * heightScale * crowdScale;
     const width = length * sprite.height / (sprite.tipX - sprite.baseX) * 0.83 / Math.sqrt(aspect);
     return { ...node, taskType, quality, sprite, length, width, source };
   });
@@ -280,7 +296,7 @@ export function nightViewport(tree: NightVine, mode: Mode, width: number, height
     let scale = full;
     if (!tree.stake) {
       const reach = Math.max(1, ...tree.leaves.map(leaf => Math.abs(leaf.base.x) + leaf.length));
-      const zoom = tree.height <= gardenVineHeight(1) ? 1.52 : 1.26;
+      const zoom = tree.height <= gardenVineHeight(1) ? 1.08 : 1.04;
       scale = Math.max(full, Math.min(full * zoom, width * 0.406 / reach));
     }
     return { rootX: width * 0.554, rootY: height * 0.708, scale, potWidth: Math.min(width * 0.40, height * 0.232) };

@@ -66,7 +66,7 @@ export function BottomSheet({
         <SafeAreaView
           accessibilityViewIsModal
           edges={['bottom']}
-          style={[styles.panel, { backgroundColor: colors.surface }]}
+          style={[styles.panel, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}
           testID={testID}
         >
           <View pointerEvents="none" style={[styles.grabber, { backgroundColor: colors.border }]} />
@@ -114,14 +114,16 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     paddingTop: spacing.xs,
     paddingBottom: spacing.sm,
+    borderTopWidth: 1,
     borderTopLeftRadius: radius.xl,
     borderTopRightRadius: radius.xl,
     ...shadows.floating,
   },
   grabber: {
     alignSelf: 'center',
-    width: 38,
-    height: 4,
+    width: 34,
+    height: 3.5,
+    opacity: 0.5,
     marginBottom: spacing.xs,
     borderRadius: radius.pill,
   },
@@ -146,7 +148,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   closeLabel: {
-    fontFamily: fonts.bold,
+    fontFamily: fonts.medium,
     fontSize: 13,
     lineHeight: 18,
   },

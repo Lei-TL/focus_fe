@@ -1,13 +1,8 @@
-/* global __dirname */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { existsSync } = require('node:fs');
-const { join } = require('node:path');
 const { paintVine } = require('./paint.js');
-const bundled = join(__dirname, 'runtime/canvaskit.js');
-const init = require(existsSync(bundled) ? bundled : require.resolve('canvaskit-wasm', {
-  paths: [__dirname, join(__dirname, '../../.codex_tmp/skia-web')],
-}));
+const canvasKitPath = require('./canvaskit.cjs');
+const init = require(canvasKitPath);
 
 const point = (x, y) => ({ x, y });
 const scene = {

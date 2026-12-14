@@ -3,50 +3,100 @@ import { useRouter } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { PressableScale } from '@/components/ui/PressableScale';
-import { useSessionClock, type ActiveFocusSession } from '@/context/session-context';
-import { computeSessionTiming, formatDuration } from '@/services/session-time';
+import {
+  useSessionClock,
+  type ActiveFocusSession,
+  type SessionPauseState,
+} from '@/context/session-context';
+import {
+  computeSessionTiming,
+  formatDuration,
+  MAX_SESSION_PAUSE_SECONDS,
+} from '@/services/session-time';
 import { useAppTheme } from '@/theme/theme-context';
-import { fonts, layout, radius, spacing } from '@/theme/tokens';
+import { fonts, layout, radius, shadows, spacing } from '@/theme/tokens';
 
-export function RunningSessionBar({ session }: { session: ActiveFocusSession }) {
+export function RunningSessionBar({
+  session,
+  pauseState,
+}: {
+  session: ActiveFocusSession;
+  pauseState?: SessionPauseState;
+}) {
   const { colors } = useAppTheme();
   const router = useRouter();
-  const { elapsedSeconds } = computeSessionTiming(session, useSessionClock());
+  const nowMs = useSessionClock();
+  const maxPauseMs = MAX_SESSION_PAUSE_SECONDS * 1000;
+  const livePausedMs = pauseState
+    ? Math.min(
+        maxPauseMs,
+        pauseState.accumulatedPausedMs +
+          (pauseState.isPaused && pauseState.pausedAtMs !== null
+            ? Math.max(0, nowMs - pauseState.pausedAtMs)
+            : 0)
+      )
+    : 0;
+  const { elapsedSeconds } = computeSessionTiming(session, nowMs, Math.floor(livePausedMs / 1000));
   const elapsed = formatDuration(elapsedSeconds);
+  const paused = Boolean(pauseState?.isPaused);
 
   return (
-    <View style={[styles.wrapper, { backgroundColor: colors.background }]}>
+    <View style={[styles.wrapper, { backgroundColor: colors.backgroundDeep }]}>
       <PressableScale
         accessibilityLabel={`Về phiên đang chạy, ${session.workItemTitle}, đã trôi ${elapsed}`}
         onPress={() => router.navigate('/(tabs)/focus')}
-        style={[styles.bar, { backgroundColor: colors.primary }]}
+        style={[
+          styles.bar,
+          {
+            backgroundColor: colors.surfaceRaised,
+            borderColor: colors.warmBorder,
+          },
+        ]}
         testID="running-session-bar"
       >
-        <Ionicons name="time-outline" color={colors.backgroundDeep} size={24} />
-        <Text style={[styles.timer, { color: colors.backgroundDeep }]} testID="running-session-timer">
+        <View style={[styles.pulseHalo, { backgroundColor: colors.warmSoft }]}>
+          <View style={[styles.pulseDot, { backgroundColor: colors.warm }]} />
+        </View>
+        <Text style={[styles.timer, { color: colors.warmText }]} testID="running-session-timer">
           {elapsed}
         </Text>
-        <Text style={[styles.label, { color: colors.backgroundDeep }]}>Về phiên đang chạy</Text>
-        <Ionicons name="chevron-up" color={colors.backgroundDeep} size={20} />
+        <Text numberOfLines={1} style={[styles.label, { color: colors.text }]}>
+          {paused ? 'Đang tạm dừng' : 'Về phiên đang chạy'}
+        </Text>
+        <Ionicons name="chevron-up" color={colors.muted} size={18} />
       </PressableScale>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrapper: { paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
+  wrapper: { paddingHorizontal: spacing.sm, paddingTop: spacing.xs, paddingBottom: 4 },
   bar: {
     alignSelf: 'center',
     width: '100%',
     maxWidth: layout.maxContentWidth,
-    minHeight: 56,
+    minHeight: 54,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: spacing.sm,
+    paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,
-    gap: spacing.xs,
-    borderRadius: radius.sm,
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderRadius: radius.lg,
+    ...shadows.floating,
   },
-  timer: { fontFamily: fonts.bold, fontSize: 22, fontVariant: ['tabular-nums'] },
-  label: { flex: 1, fontFamily: fonts.semibold, fontSize: 15, textAlign: 'center' },
+  pulseHalo: {
+    width: 18,
+    height: 18,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pulseDot: {
+    width: 8,
+    height: 8,
+    borderRadius: radius.pill,
+  },
+  timer: { fontFamily: fonts.bold, fontSize: 18, fontVariant: ['tabular-nums'] },
+  label: { flex: 1, fontFamily: fonts.medium, fontSize: 14 },
 });

@@ -25,6 +25,9 @@ export type WorkItemComplexity = WorkItemDetail['complexity'];
 
 export type SessionDetail = components['schemas']['SessionDetail'];
 export type SessionRead = components['schemas']['SessionRead'];
+export type SessionScoringData = Partial<Pick<SessionRead,
+  'effectiveSeconds' | 'qualityScore' | 'growthDelta' | 'creditedSeconds' | 'scoringStatus' | 'scoringFlags'
+>>;
 export type CurrentSession = components['schemas']['CurrentSession'];
 export type EndedSessionDetail = components['schemas']['EndedSessionDetail'];
 export type StartSessionRequest = components['schemas']['StartSessionRequest'];

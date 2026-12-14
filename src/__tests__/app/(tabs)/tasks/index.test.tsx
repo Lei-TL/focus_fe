@@ -8,10 +8,15 @@ import { AppThemeProvider } from '@/theme/theme-context';
 import { lightColors } from '@/theme/tokens';
 
 const mockPush = jest.fn();
+let mockSession: unknown = null;
 
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: mockPush, back: jest.fn(), replace: jest.fn() }),
+  useRouter: () => ({ push: mockPush, back: jest.fn(), replace: jest.fn(), navigate: jest.fn() }),
   useFocusEffect: jest.fn(),
+}));
+
+jest.mock('@/context/session-context', () => ({
+  useOptionalSession: () => mockSession,
 }));
 
 jest.mock('@/hooks/use-work-items', () => ({
@@ -65,6 +70,7 @@ function mockHook(overrides: Partial<ReturnType<typeof useWorkItems>> = {}) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockSession = null;
 });
 
 describe('TasksScreen', () => {
@@ -73,7 +79,7 @@ describe('TasksScreen', () => {
     try {
       mockHook({ items: [item({ deadline: '2026-12-15T12:00:00.000Z' })], totalCount: 1 });
       render(<AppThemeProvider mode="system"><TasksScreen /></AppThemeProvider>);
-      expect(screen.getByText('Workspace')).toHaveStyle({ color: lightColors.text });
+      expect(screen.getByText('Công việc')).toHaveStyle({ color: lightColors.text });
       expect(screen.getByText('Học React Native')).toHaveStyle({ color: lightColors.text });
       expect(screen.getByText('Lập trình · M')).toHaveStyle({ color: lightColors.primary });
       expect(screen.getByText(/Hạn chót:/)).toHaveStyle({ color: lightColors.muted });
@@ -232,5 +238,53 @@ describe('TasksScreen', () => {
     fireEvent.press(screen.getByTestId('tasks-load-more'));
 
     expect(value.loadMore).toHaveBeenCalledTimes(1);
+  });
+
+  test('renders quick-start play button on non-first open items without using "phiên"', () => {
+    const first = item({ id: 'w1', title: 'Việc đầu tiên' });
+    const second = item({ id: 'w2', title: 'Việc thứ hai' });
+    const doneItem = item({ id: 'w3', title: 'Việc đã xong', status: 'Done' });
+    mockHook({ items: [first, second, doneItem], totalCount: 3 });
+
+    render(<TasksScreen />);
+    expect(screen.getByTestId('work-item-start-w2')).toBeTruthy();
+    expect(screen.queryByTestId('work-item-start-w3')).toBeNull();
+    expect(screen.queryByText(/phiên/)).toBeNull();
+  });
+
+  test('hides quick-start buttons when a session is active and surfaces quick-start errors when filtered', async () => {
+    mockSession = {
+      state: {
+        kind: 'active',
+        session: {
+          sessionId: 's1',
+          workItemId: 'w1',
+          workItemTitle: 'Đang chạy',
+          serverStartTime: '2026-10-20T01:00:00Z',
+          plannedSeconds: 1500,
+          clockOffsetMs: 0,
+        },
+      },
+      isStarting: false,
+      start: jest.fn(),
+    };
+    mockHook({ items: [item({ id: 'w1' }), item({ id: 'w2' })], totalCount: 2 });
+    const view = render(<TasksScreen />);
+    expect(screen.queryByTestId('workspace-quick-start')).toBeNull();
+    expect(screen.queryByTestId('work-item-start-w2')).toBeNull();
+
+    mockSession = {
+      state: { kind: 'idle' },
+      isStarting: false,
+      start: jest.fn().mockRejectedValue(new Error('Bận')),
+    };
+    mockHook({
+      items: [item({ id: 'w2' })],
+      totalCount: 1,
+      filters: { status: 'Open', type: null },
+    });
+    view.rerender(<TasksScreen />);
+    fireEvent.press(screen.getByTestId('work-item-start-w2'));
+    expect(await screen.findByTestId('tasks-quick-start-error')).toHaveTextContent('Không thể bắt đầu ngay. Vui lòng thử lại.');
   });
 });

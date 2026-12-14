@@ -4,7 +4,7 @@ import * as Native from 'react-native';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
-import { AppThemeProvider, useAppTheme } from '@/theme/theme-context';
+import { AppThemeProvider, isDaytimeInTimeZone, useAppTheme } from '@/theme/theme-context';
 import { darkColors, lightColors } from '@/theme/tokens';
 
 afterEach(() => jest.restoreAllMocks());
@@ -23,6 +23,33 @@ function ThemeControls() {
   );
 }
 
+it('switches between daytime and nighttime palettes based on the user timezone in auto mode', () => {
+  expect(isDaytimeInTimeZone('Asia/Ho_Chi_Minh', new Date('2026-12-14T02:00:00Z'))).toBe(true); // 09:00 local
+  expect(isDaytimeInTimeZone('Asia/Ho_Chi_Minh', new Date('2026-12-14T14:00:00Z'))).toBe(false); // 21:00 local
+
+  jest.useFakeTimers();
+  try {
+    jest.setSystemTime(new Date('2026-12-14T02:00:00Z'));
+    const dayView = render(
+      <AppThemeProvider timeZoneId="Asia/Ho_Chi_Minh">
+        <ThemeControls />
+      </AppThemeProvider>
+    );
+    expect(screen.getByTestId('name')).toHaveStyle({ color: lightColors.text });
+    dayView.unmount();
+
+    jest.setSystemTime(new Date('2026-12-14T14:00:00Z'));
+    render(
+      <AppThemeProvider timeZoneId="Asia/Ho_Chi_Minh">
+        <ThemeControls />
+      </AppThemeProvider>
+    );
+    expect(screen.getByTestId('name')).toHaveStyle({ color: darkColors.text });
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 it('startsDarkOnLightDevice', () => {
   const scheme = jest.spyOn(Native, 'useColorScheme').mockReturnValue('light');
   const app = () => (
@@ -31,6 +58,7 @@ it('startsDarkOnLightDevice', () => {
     </AppThemeProvider>
   );
   const { rerender } = render(app());
+  fireEvent.press(screen.getByRole('button', { name: 'auto' }));
   expect(darkColors.background).toBe('#0B192D');
   expect(screen.getByTestId('name')).toHaveStyle({ color: darkColors.text });
   expect(screen.getByRole('alert')).toHaveStyle({ color: darkColors.danger });

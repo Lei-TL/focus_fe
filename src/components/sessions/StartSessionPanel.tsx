@@ -20,7 +20,7 @@ import {
   minutesToPlannedSeconds,
 } from '@/services/session-time';
 import { useAppTheme } from '@/theme/theme-context';
-import { fonts, spacing } from '@/theme/tokens';
+import { fonts, radius, spacing } from '@/theme/tokens';
 
 type Props = {
   workItemId: string;
@@ -142,10 +142,14 @@ function AccountStartPanel({
         accessibilityState={{ disabled: unavailable }}
         disabled={unavailable}
         onPress={() => setPickedMinutes(clampSessionMinutes(minutes + delta))}
-        style={[styles.stepButton, unavailable && styles.disabled]}
+        style={[
+          styles.stepButton,
+          { backgroundColor: colors.surface },
+          unavailable && styles.disabled,
+        ]}
         testID={decrease ? 'session-duration-decrease' : 'session-duration-increase'}
       >
-        <Ionicons color={colors.text} name={decrease ? 'remove' : 'add'} size={29} />
+        <Ionicons color={colors.text} name={decrease ? 'remove' : 'add'} size={22} />
       </PressableScale>
     );
   }
@@ -156,7 +160,7 @@ function AccountStartPanel({
 
   return (
     <View style={styles.container}>
-      <View style={[styles.stepper, { borderColor: colors.border }]} testID="session-duration-stepper">
+      <View style={[styles.stepper, { backgroundColor: colors.surfaceMuted }]} testID="session-duration-stepper">
         {stepButton(-5)}
         <PressableScale
           accessibilityLabel={`Thời lượng, ${minutes} phút`}
@@ -219,26 +223,32 @@ function AccountStartPanel({
 }
 
 const styles = StyleSheet.create({
-  container: { gap: spacing.lg },
+  container: { gap: spacing.md },
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 84,
-    paddingVertical: spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    minHeight: 76,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: 22,
   },
-  stepButton: { width: 50, minHeight: 50, alignItems: 'center', justifyContent: 'center' },
+  stepButton: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   disabled: { opacity: 0.4 },
   value: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center' },
   minutes: {
     textAlign: 'center',
     fontFamily: fonts.bold,
-    fontSize: 36,
-    lineHeight: 48,
+    fontSize: 34,
+    lineHeight: 44,
     fontVariant: ['tabular-nums'],
   },
   smallMinutes: { fontSize: 26, lineHeight: 36 },
-  start: { minHeight: 58, borderRadius: 12 },
+  start: { minHeight: 56 },
   error: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 22 },
 });

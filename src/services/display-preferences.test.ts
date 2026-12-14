@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { readPreferences, savePreferences } from '@/services/display-preferences';
 import { saveLastDurationMinutes } from '@/services/duration-preference';
 
-const defaults = { theme: 'dark', durationMinutes: null, windEnabled: true, reduceMotion: false };
+const defaults = { theme: 'auto', durationMinutes: null, windEnabled: true, reduceMotion: false };
 
 beforeEach(async () => {
   jest.restoreAllMocks();
@@ -22,7 +22,7 @@ test('checks each stored field independently and rejects invalid duration values
   jest.mocked(AsyncStorage.getItem).mockResolvedValueOnce(JSON.stringify({
     theme: 'light', durationMinutes: 91, windEnabled: false, reduceMotion: 'yes',
   }));
-  await expect(readPreferences('a')).resolves.toEqual({ ...defaults, windEnabled: false });
+  await expect(readPreferences('a')).resolves.toEqual({ ...defaults, theme: 'light', windEnabled: false });
   jest.mocked(AsyncStorage.getItem).mockResolvedValueOnce('{');
   await expect(readPreferences('a')).resolves.toEqual(defaults);
 });

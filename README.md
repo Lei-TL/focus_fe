@@ -10,6 +10,17 @@ copy .env.example .env
 pnpm start
 ```
 
+### Bản thử cây Skia trên web
+
+Sau `pnpm install`, script `postinstall` chuẩn bị CanvasKit WASM từ phiên bản
+đi kèm Skia và đặt vào `public/canvaskit.wasm`. File này được sinh cục bộ, không
+được lưu trong Git. Các lệnh `pnpm start`, `pnpm web` và `pnpm export:web` cũng
+chuẩn bị lại file trước khi chạy để một checkout mới có thể tải bản thử.
+
+Nếu cài dependency với scripts bị vô hiệu hóa hoặc gọi Expo CLI trực tiếp, chạy
+`pnpm setup:skia-web` trước khi mở web hoặc export. Bản thử Skia nằm ở Vườn cây,
+được gắn nhãn riêng và không thay cây SVG hiện tại; native chưa được kiểm chứng.
+
 Các lệnh kiểm tra:
 
 ```bash

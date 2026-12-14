@@ -8,6 +8,7 @@ node_modules/
 dist/
 web-build/
 expo-env.d.ts
+/public/canvaskit.wasm
 
 # Native
 .kotlin/
@@ -40,5 +41,6 @@ yarn-error.*
 /ios
 /android
 
-# ---- GitNexus local code index ----
-.gitnexus/
+# Local dependencies and preview data
+.pnpm-store/
+/public/seed.html

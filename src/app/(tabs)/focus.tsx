@@ -1,24 +1,29 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { LinearGradient } from 'expo-linear-gradient';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
+import { WelcomeScene } from '@/components/auth/WelcomeScene';
 import { Screen } from '@/components/layout/Screen';
 import { StartSessionPanel } from '@/components/sessions/StartSessionPanel';
+import FocusMonthScene from '@/components/focus/FocusMonthScene';
+import { SessionScoring } from '@/components/sessions/SessionScoring';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { EmptyState } from '@/components/ui/EmptyState';
 import { IconBadge } from '@/components/ui/IconBadge';
 import { Pill } from '@/components/ui/Pill';
 import { PressableScale } from '@/components/ui/PressableScale';
-import { ProgressRing } from '@/components/ui/ProgressRing';
-import { SectionHeader } from '@/components/ui/SectionHeader';
+import { SafeAreaInsetsContext, SafeAreaView } from 'react-native-safe-area-context';
+import { useAppTheme } from '@/theme/theme-context';
+import type { WorkItemDetail } from '@/core/api/types';
 import {
   useSession,
+  useSessionClock,
   type ActiveFocusSession,
+  type SessionPauseState,
   type SessionRecovery,
 } from '@/context/session-context';
 import { useWorkItems } from '@/hooks/use-work-items';
@@ -29,18 +34,19 @@ import {
   requestSessionAlertPermission,
 } from '@/services/session-alerts';
 import { isSessionError } from '@/services/session-error';
-import type { WorkItemFilters } from '@/services/work-items-service';
-import { workItemStatusLabel, workItemTypeLabel } from '@/services/work-item-options';
+import { getWorkItemDetail, type WorkItemFilters } from '@/services/work-items-service';
+import { workItemTypeLabel } from '@/services/work-item-options';
 import {
   computeSessionTiming,
   formatDuration,
   formatSessionStatus,
   formatSessionTimer,
+  MAX_SESSION_PAUSE_SECONDS,
 } from '@/services/session-time';
 import {
   colors,
   fonts,
-  gradients,
+  layout,
   radius,
   spacing,
   text,
@@ -50,10 +56,29 @@ import {
 const FOCUS_FILTERS: WorkItemFilters = { status: 'Open', type: null };
 
 export default function FocusScreen() {
-  const { state, isEnding, end, dismissResult, events, recovery, checkedOnce, checkCurrent } =
-    useSession();
+  const { colors: palette } = useAppTheme();
+  const { height, width, fontScale } = useWindowDimensions();
+  const {
+    state,
+    isStarting,
+    isEnding,
+    pauseState,
+    end,
+    pause,
+    resumePause,
+    dismissResult,
+    recovery,
+    checkedOnce,
+    checkCurrent,
+  } = useSession();
   const router = useRouter();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<WorkItemDetail | null>(null);
+  const [verified, setVerified] = useState<{
+    items: WorkItemDetail[];
+    id: string;
+    item: WorkItemDetail | null;
+  } | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [endError, setEndError] = useState<string | null>(null);
   const [pendingEnd, setPendingEnd] = useState<'Completed' | 'Cancelled' | null>(null);
   const [askAlerts, setAskAlerts] = useState(false);
@@ -88,8 +113,29 @@ export default function FocusScreen() {
     initialFilters: FOCUS_FILTERS,
   });
 
-  const selectedItem =
-    selectedId === null ? null : items.find((item) => item.id === selectedId) ?? null;
+  const openItems = items.filter((item) => item.status === 'Open');
+  // Refocusing replaces the list with page one. Keep an explicit choice and
+  // the duration panel mounted, but never start from the stale display copy.
+  const listed = selection ? openItems.find(item => item.id === selection.id) : openItems[0];
+  const missingId = !listed && selection && hasMore && !loading && !refreshing && !listError
+    && state.kind === 'idle' ? selection.id : null;
+  const checked = verified?.items === items && verified.id === missingId ? verified : null;
+  const selectedItem = listed ?? checked?.item ?? selection;
+  const unconfirmed = !listed && !checked?.item;
+  const pickerItems = checked?.item ? [checked.item, ...openItems] : openItems;
+
+  useEffect(() => {
+    if (!missingId) return;
+    const controller = new AbortController();
+    const finish = (item: WorkItemDetail | null) => {
+      if (!controller.signal.aborted) setVerified({ items, id: missingId, item });
+    };
+    getWorkItemDetail(missingId, controller.signal).then(
+      item => finish(item.id === missingId && item.status === 'Open' ? item : null),
+      () => finish(null)
+    );
+    return () => controller.abort();
+  }, [items, missingId]);
 
   useEffect(() => {
     if (filters.status !== 'Open' || filters.type !== null) {
@@ -152,7 +198,8 @@ export default function FocusScreen() {
 
   function restart() {
     dismissResult();
-    setSelectedId(null);
+    setPickerOpen(false);
+    setSelection(null);
     setEndError(null);
   }
 
@@ -210,97 +257,92 @@ export default function FocusScreen() {
         cancelLabel="Để sau"
         confirmLabel="Cho phép"
         loading={alertRequesting}
-        message="Focus có thể gửi một thông báo khi phiên chạm mốc thời gian dự kiến, để bạn không bỏ lỡ khi đã rời ứng dụng. Bạn luôn có thể tắt trong phần cài đặt của hệ thống."
+        message="Focus sẽ báo một lần khi phiên chạm mốc mục tiêu để bạn không lỡ nhịp khi rời ứng dụng."
         onCancel={() => void resolveAlerts(false)}
         onConfirm={() => void resolveAlerts(true)}
         testIDPrefix="session-alerts-permission"
-        title="Thông báo khi hết thời gian dự kiến?"
+        title="Nhắc nhẹ khi đủ giờ?"
         visible
       />
     ) : null;
 
   if (state.kind === 'active') {
+    const { session } = state;
+    const isPaused = Boolean(pauseState?.isPaused);
+    const pauseExhausted = (pauseState?.accumulatedPausedMs ?? 0) >= MAX_SESSION_PAUSE_SECONDS * 1000;
     return (
-      <Screen
-        eyebrow="Phiên đang chạy"
-        subtitle="Một việc, một khoảng lặng, một nhịp đều."
-        title="Tập trung"
-      >
-        <RecoveryNotice recovery={recovery} onRetry={() => void checkCurrent({ force: true })} />
-
-        <LinearGradient
-          colors={gradients.hero}
-          end={{ x: 1, y: 1 }}
-          start={{ x: 0, y: 0 }}
-          style={styles.activeHero}
-        >
-          <View style={styles.activeTop}>
-            <View style={styles.livePill}>
-              <View style={styles.liveDot} />
-              <Text style={styles.liveText}>Đang tập trung</Text>
+      <SafeAreaView style={[styles.activeScreen, { backgroundColor: palette.background }]}>
+        <View style={styles.activeContent}>
+          <ScrollView contentContainerStyle={styles.activeScroll} showsVerticalScrollIndicator={false}>
+            <RecoveryNotice recovery={recovery} onRetry={() => void checkCurrent({ force: true })} />
+            <SessionClock pauseState={pauseState} session={session} />
+          </ScrollView>
+          <View style={styles.controls}>
+            <PressableScale
+              accessibilityLabel="Kết thúc phiên"
+              accessibilityState={{ disabled: isEnding, busy: isEnding }}
+              disabled={isEnding}
+              onPress={() => confirmEnd('Completed')}
+              style={[styles.action, styles.complete, { backgroundColor: palette.action }]}
+              testID="session-complete"
+            >
+              {isEnding ? <ActivityIndicator color={colors.white} /> : null}
+              <Text style={styles.completeLabel}>Kết thúc</Text>
+            </PressableScale>
+            <View style={styles.secondaryActions}>
+              <PressableScale
+                accessibilityLabel={isPaused ? 'Tiếp tục phiên' : 'Tạm dừng phiên'}
+                accessibilityState={{ disabled: isEnding || (!isPaused && pauseExhausted) }}
+                disabled={isEnding || (!isPaused && pauseExhausted)}
+                onPress={() => {
+                  if (isPaused) {
+                    resumePause?.();
+                  } else {
+                    pause?.();
+                  }
+                }}
+                style={[styles.action, styles.secondary, (!isPaused && pauseExhausted) && styles.disabledAction]}
+                testID={isPaused ? 'session-resume' : 'session-pause'}
+              >
+                <Ionicons
+                  color={isPaused ? palette.warm : palette.muted}
+                  name={isPaused ? 'play-circle-outline' : 'pause-circle-outline'}
+                  size={18}
+                />
+                <Text style={[styles.actionLabel, { color: isPaused ? palette.warmText : palette.muted }]}>
+                  {isPaused ? 'Tiếp tục' : pauseExhausted ? 'Hết lượt tạm dừng' : 'Tạm dừng'}
+                </Text>
+              </PressableScale>
+              <PressableScale
+                accessibilityLabel="Hủy phiên"
+                accessibilityState={{ disabled: isEnding }}
+                disabled={isEnding}
+                onPress={() => confirmEnd('Cancelled')}
+                style={[styles.action, styles.secondary]}
+                testID="session-cancel"
+              >
+                <Ionicons color={palette.danger} name="close-circle-outline" size={18} style={styles.cancelIcon} />
+                <Text style={[styles.actionLabel, { color: palette.muted }]}>Hủy phiên</Text>
+              </PressableScale>
             </View>
-            <Text numberOfLines={2} style={styles.activeTask} testID="session-active-title">
-              {state.session.workItemTitle}
-            </Text>
           </View>
-
-          <SessionClock key={events.appState} session={state.session} />
-
-          <PressableScale
-            accessibilityRole="link"
-            onPress={() =>
-              router.push({
-                pathname: '/session/[id]',
-                params: { id: state.session.sessionId },
-              })
-            }
-            scaleTo={0.97}
-            style={styles.detailLink}
-            testID="session-active-detail"
-          >
-            <Text style={styles.detailLinkText}>Chi tiết phiên</Text>
-            <Ionicons color={colors.onDark} name="chevron-forward" size={14} />
-          </PressableScale>
-        </LinearGradient>
-
-        <Card padding="xl" style={styles.controls}>
-          <SectionHeader
-            subtitle="Bạn quyết định khi nào dừng lại."
-            title="Kết thúc phiên"
-          />
-          <Button
-            disabled={isEnding}
-            icon="checkmark-circle-outline"
-            label="Hoàn thành"
-            loading={isEnding}
-            onPress={() => confirmEnd('Completed')}
-            testID="session-complete"
-          />
-          <Button
-            disabled={isEnding}
-            icon="close-circle-outline"
-            label="Hủy phiên"
-            onPress={() => confirmEnd('Cancelled')}
-            testID="session-cancel"
-            variant="danger"
-          />
           {endError && pendingEnd === null ? (
-            <Text style={styles.error} testID="session-end-inline-error">
+            <Text style={[styles.error, styles.endError, { color: palette.danger }]} testID="session-end-inline-error">
               {endError}
             </Text>
           ) : null}
-        </Card>
+        </View>
 
         <ConfirmDialog
-          cancelLabel="Không"
+          cancelLabel={pendingEnd === 'Completed' ? 'Tiếp tục' : 'Giữ phiên'}
           confirmLabel={pendingEnd === 'Completed' ? 'Hoàn thành' : 'Hủy phiên'}
           destructive={pendingEnd === 'Cancelled'}
           error={endError}
           loading={isEnding}
           message={
             pendingEnd === 'Completed'
-              ? 'Kết thúc phiên và ghi nhận thời gian đã tập trung? Phiên sẽ được lưu ở trạng thái hoàn thành.'
-              : 'Hủy phiên này? Thời gian vẫn được ghi nhận nhưng phiên sẽ ở trạng thái đã hủy.'
+              ? 'Ghi nhận khoảng thời gian vừa tập trung và lưu kết quả vào Vườn tháng này.'
+              : 'Thời gian vẫn được lưu lại, nhưng phiên đã hủy sẽ không thêm lá xanh cho cây tháng.'
           }
           onCancel={() => {
             if (!isEnding) {
@@ -313,12 +355,12 @@ export default function FocusScreen() {
             }
           }}
           testIDPrefix="session-end"
-          title={pendingEnd === 'Completed' ? 'Hoàn thành phiên' : 'Hủy phiên'}
+          title={pendingEnd === 'Completed' ? 'Kết thúc phiên nhé?' : 'Dừng phiên này?'}
           visible={pendingEnd !== null}
         />
 
         {alertsPrompt}
-      </Screen>
+      </SafeAreaView>
     );
   }
 
@@ -326,34 +368,64 @@ export default function FocusScreen() {
     const completed = state.result.status === 'Completed';
     return (
       <Screen
-        eyebrow="Kết quả phiên"
         subtitle="Một khoảng thời gian đã được ghi lại."
         title="Phiên đã khép lại"
       >
         <RecoveryNotice recovery={recovery} onRetry={() => void checkCurrent({ force: true })} />
 
-        <Card padding="xl" style={styles.resultHero} tone="primary">
-          <View style={[styles.resultCheck, !completed ? styles.resultCheckMuted : null]}>
+        <Card
+          padding="xl"
+          style={[
+            styles.resultHero,
+            {
+              backgroundColor: palette.surface,
+              borderColor: completed ? palette.warmBorder : palette.border,
+            },
+          ]}
+        >
+          <View
+            style={[
+              styles.resultCheck,
+              { backgroundColor: completed ? palette.warmSoft : palette.surfaceMuted },
+            ]}
+          >
             <Ionicons
-              color={completed ? colors.primaryDeep : colors.onDark}
-              name={completed ? 'checkmark' : 'close'}
-              size={30}
+              color={completed ? palette.warm : palette.muted}
+              name={completed ? 'leaf' : 'close'}
+              size={28}
             />
           </View>
-          <Text style={styles.resultLabel}>Thời gian ghi nhận</Text>
-          <Text style={styles.resultTime} testID="session-result-gross">
+          <Text style={[styles.resultLabel, { color: palette.muted }]}>Thời gian ghi nhận</Text>
+          <Text style={[styles.resultTime, { color: palette.text }]} testID="session-result-gross">
             {formatDuration(state.result.grossSeconds)}
           </Text>
           <Pill
             label={formatSessionStatus(state.result.status)}
             testID="session-result-status"
-            tone="light"
+            tone={completed ? 'accent' : 'muted'}
           />
-          <Text numberOfLines={2} style={styles.resultTask}>
+          <Text numberOfLines={2} style={[styles.resultTask, { color: palette.text }]}>
             {state.result.workItemTitle}
           </Text>
+          {completed ? (
+            <Text style={[styles.resultReward, { color: palette.warmText }]} testID="session-result-reward">
+              {state.result.scoringStatus === 'Scored' && (state.result.creditedSeconds ?? 0) === 0
+                ? 'Phiên chưa đủ ngưỡng tính điểm lá, nhưng đã được lưu vào lịch sử.'
+                : 'Một chiếc lá mới đã được ghi vào Vườn tháng này.'}
+            </Text>
+          ) : null}
         </Card>
 
+        <SessionScoring collapsible data={state.result} />
+
+        {completed ? (
+          <Button
+            icon="leaf-outline"
+            label="Xem trong Vườn"
+            onPress={() => router.navigate('/(tabs)/garden')}
+            testID="session-result-garden"
+          />
+        ) : null}
         <Button
           icon="document-text-outline"
           label="Xem chi tiết phiên"
@@ -364,13 +436,14 @@ export default function FocusScreen() {
             })
           }
           testID="session-result-detail"
+          variant={completed ? 'secondary' : 'primary'}
         />
         <Button
           icon="refresh-outline"
           label="Bắt đầu phiên mới"
           onPress={restart}
           testID="session-new"
-          variant="secondary"
+          variant="ghost"
         />
         {alertsPrompt}
       </Screen>
@@ -380,14 +453,13 @@ export default function FocusScreen() {
   if (state.kind === 'missing') {
     return (
       <Screen
-        eyebrow="Phiên tập trung"
         subtitle="Có thể phiên đã được đóng ở một thiết bị khác."
         title="Không tìm thấy phiên"
       >
         <Card padding="xl" style={styles.centeredCard}>
           <IconBadge iconSize={26} name="compass-outline" size={58} tone="accentSoft" />
-          <Text style={styles.missingTask}>{state.workItemTitle}</Text>
-          <Text style={styles.missingMessage} testID="session-missing-message">
+          <Text style={[styles.missingTask, { color: palette.text }]}>{state.workItemTitle}</Text>
+          <Text style={[styles.missingMessage, { color: palette.muted }]} testID="session-missing-message">
             {state.message}
           </Text>
         </Card>
@@ -414,18 +486,17 @@ export default function FocusScreen() {
   if (pendingFirstCheck) {
     return (
       <Screen
-        eyebrow="Phiên tập trung"
         subtitle="Chỉ mất một lát thôi."
         title="Đang kiểm tra phiên"
       >
         <Card padding="xl" style={styles.centeredCard}>
-          <View style={styles.checkingOrb}>
-            <ActivityIndicator color={colors.primary} testID="session-checking-indicator" />
+          <View style={[styles.checkingOrb, { backgroundColor: palette.primarySoft }]}>
+            <ActivityIndicator color={palette.primary} testID="session-checking-indicator" />
           </View>
-          <Text style={styles.checkingMessage} testID="session-checking-message">
+          <Text style={[styles.checkingMessage, { color: palette.text }]} testID="session-checking-message">
             Đang kiểm tra phiên đang chạy…
           </Text>
-          <Text style={styles.centeredHint}>
+          <Text style={[styles.centeredHint, { color: palette.muted }]}>
             Ứng dụng chưa biết bạn có phiên nào đang chạy hay không. Vui lòng đợi trong giây lát.
           </Text>
         </Card>
@@ -433,207 +504,337 @@ export default function FocusScreen() {
     );
   }
 
+  const compact = height < 700 || width / fontScale < 355;
+  const sceneHeight = Math.max(144, Math.min(height - (compact ? 386 : 432), width * 1.04, 480));
+  const createItem = () => {
+    setPickerOpen(false);
+    router.push('/tasks/new');
+  };
+  const retryList = listError ? (
+    <View style={styles.notice}>
+      <Text accessibilityRole="alert" style={[text.body, { color: palette.danger }]} testID="focus-items-error">
+        {listError}
+      </Text>
+      <Button
+        label="Thử lại"
+        onPress={() => selectedItem ? void refresh() : reload()}
+        loading={refreshing}
+        testID="focus-items-retry"
+        variant="secondary"
+      />
+    </View>
+  ) : null;
+
   return (
-    <Screen
-      eyebrow="Góc tập trung"
-      subtitle="Chọn một việc đang mở, đặt thời lượng rồi để đồng hồ lo phần còn lại."
-      title="Tập trung"
+    <SafeAreaView
+      edges={['top', 'left', 'right']}
+      style={{ flex: 1, backgroundColor: palette.background }}
     >
-      <RecoveryNotice recovery={recovery} onRetry={() => void checkCurrent({ force: true })} />
-
-      <LinearGradient
-        colors={gradients.warm}
-        end={{ x: 1, y: 0.8 }}
-        start={{ x: 0, y: 0 }}
-        style={styles.idleHero}
-      >
-        <View style={styles.idleHeroCopy}>
-          <Text style={styles.idleEyebrow}>Bắt đầu nhẹ nhàng</Text>
-          <Text style={styles.idleTitle}>Sẵn sàng cho một phiên?</Text>
-          <Text style={styles.idleText}>
-            Chọn một công việc, đặt thời lượng và giữ cho sự chú ý ở lại thật lâu.
-          </Text>
+      <ScrollView contentContainerStyle={styles.prep} showsVerticalScrollIndicator={false}>
+        <View style={{ height: sceneHeight }}>
+          <WelcomeScene />
         </View>
-        <View style={styles.idleArt}>
-          <Ionicons color={colors.primary} name="timer-outline" size={36} />
+        <View style={[styles.prepBody, compact && styles.prepCompact]}>
+          <RecoveryNotice recovery={recovery} onRetry={() => void checkCurrent({ force: true })} />
+          {loading ? (
+            <View style={styles.loadingBlock}>
+              <ActivityIndicator color={palette.primary} testID="focus-items-loading" />
+              <Text style={[text.body, { color: palette.muted }]}>Đang tải công việc…</Text>
+            </View>
+          ) : selectedItem ? (
+            <>
+              {!pickerOpen ? retryList : null}
+              <PressableScale
+                accessibilityLabel={`Đổi công việc, ${selectedItem.title}, ${workItemTypeLabel(selectedItem.type)}`}
+                accessibilityState={{ disabled: isStarting }}
+                disabled={isStarting}
+                onPress={() => setPickerOpen(true)}
+                style={[styles.itemButton, { backgroundColor: palette.surfaceMuted }]}
+                testID="focus-select-item"
+              >
+                <View style={styles.itemType}>
+                  <Ionicons color={palette.warm} name="briefcase-outline" size={16} />
+                  <Text style={[text.smallMedium, { color: palette.primaryDeep }]}>
+                    {workItemTypeLabel(selectedItem.type)}
+                  </Text>
+                </View>
+                <View style={styles.itemHeading}>
+                  <Text
+                    numberOfLines={2}
+                    style={[compact ? text.h3 : text.h2, styles.itemTitle, { color: palette.text }]}
+                  >
+                    {selectedItem.title}
+                  </Text>
+                  <Ionicons color={palette.muted} name="chevron-forward" size={18} />
+                </View>
+                {selectedItem.description?.trim() ? (
+                  <Text numberOfLines={2} style={[text.small, { color: palette.muted }]}>
+                    {selectedItem.description}
+                  </Text>
+                ) : null}
+              </PressableScale>
+              {unconfirmed && !listError && !refreshing ? (
+                <Text accessibilityRole="alert" style={[text.body, { color: palette.muted }]}>
+                  {missingId && !checked
+                    ? 'Đang kiểm tra công việc đã chọn…'
+                    : 'Không xác nhận được công việc còn mở. Hãy chọn lại công việc.'}
+                </Text>
+              ) : null}
+              <StartSessionPanel
+                disabled={refreshing || !!listError || unconfirmed}
+                onStarted={() => {
+                  setPickerOpen(false);
+                  setSelection(null);
+                  void maybeAskAlerts();
+                }}
+                workItemId={selectedItem.id}
+                workItemTitle={selectedItem.title}
+              />
+            </>
+          ) : retryList ?? (
+            <View style={styles.empty} testID="focus-items-empty">
+              <Text accessibilityRole="header" style={[text.h2, { color: palette.text }]}>
+                Chưa có công việc đang mở
+              </Text>
+              <Button icon="add" label="Tạo công việc" onPress={createItem} style={styles.createItem} />
+              <Button
+                icon="refresh-outline"
+                label="Làm mới"
+                loading={refreshing}
+                onPress={() => void refresh()}
+                testID="focus-items-refresh"
+                variant="ghost"
+              />
+            </View>
+          )}
         </View>
-      </LinearGradient>
+      </ScrollView>
 
-      <Card padding="md" style={styles.listCard}>
-        <SectionHeader
-          actionDisabled={loading || refreshing}
-          actionLabel={refreshing ? 'Đang làm mới…' : 'Làm mới'}
-          actionTestID="focus-items-refresh"
-          onAction={() => void refresh()}
-          subtitle="Những việc vẫn đang mở và sẵn sàng."
-          title="Công việc đang mở"
-        />
-
-        {loading ? (
-          <View style={styles.loadingBlock}>
-            <ActivityIndicator color={colors.primary} testID="focus-items-loading" />
-            <Text style={styles.mutedSmall}>Đang tải công việc…</Text>
-          </View>
-        ) : listError ? (
-          <View style={styles.errorBlock}>
-            <Text style={styles.error} testID="focus-items-error">
-              {listError}
-            </Text>
-            <PressableScale onPress={reload} scaleTo={0.96} testID="focus-items-retry">
-              <Text style={styles.linkText}>Thử lại</Text>
-            </PressableScale>
-          </View>
-        ) : items.length === 0 ? (
-          <EmptyState
-            compact
-            description="Tạo hoặc mở lại một công việc trước khi bắt đầu phiên."
-            icon="leaf-outline"
-            testID="focus-items-empty"
-            title="Không có việc nào đang mở"
-          />
-        ) : (
-          <View style={styles.itemList}>
-            {items.map((item) => {
-              const selected = item.id === selectedId;
+      {pickerOpen && selectedItem ? (
+        <BottomSheet
+          closeTestID="focus-items-close"
+          onClose={() => setPickerOpen(false)}
+          testID="focus-items-sheet"
+          title="Chọn công việc"
+          visible
+        >
+          {retryList}
+          <View accessibilityRole="radiogroup">
+            {pickerItems.map((item) => {
+              const checked = item.id === selectedItem.id;
               return (
                 <PressableScale
                   key={item.id}
                   accessibilityLabel={`Chọn ${item.title}`}
                   accessibilityRole="radio"
-                  accessibilityState={{ selected }}
-                  onPress={() => setSelectedId(item.id)}
-                  scaleTo={0.98}
-                  style={[styles.itemRow, selected ? styles.itemRowSelected : null]}
+                  accessibilityState={{ checked }}
+                  onPress={() => {
+                    setSelection(item);
+                    setPickerOpen(false);
+                  }}
+                  style={[styles.itemRow, { borderBottomColor: palette.border }]}
                   testID={`focus-item-${item.id}`}
                 >
-                  <View style={[styles.radio, selected ? styles.radioSelected : null]}>
-                    {selected ? (
-                      <Ionicons color={colors.white} name="checkmark" size={13} />
-                    ) : null}
-                  </View>
                   <View style={styles.itemCopy}>
-                    <Text numberOfLines={2} style={styles.itemTitle}>
-                      {item.title}
-                    </Text>
-                    <Text style={styles.itemMeta}>
-                      {workItemTypeLabel(item.type)} · {workItemStatusLabel(item.status)}
-                    </Text>
+                    <Text numberOfLines={2} style={[text.h3, { color: palette.text }]}>{item.title}</Text>
+                    <Text style={[text.small, { color: palette.muted }]}>{workItemTypeLabel(item.type)}</Text>
                   </View>
+                  <Ionicons
+                    color={checked ? palette.primary : palette.muted}
+                    name={checked ? 'radio-button-on-outline' : 'radio-button-off-outline'}
+                    size={24}
+                  />
                 </PressableScale>
               );
             })}
           </View>
-        )}
-
-        {hasMore && !loading ? (
-          <PressableScale
-            accessibilityState={{ disabled: loadingMore }}
-            disabled={loadingMore}
-            onPress={loadMore}
-            scaleTo={0.97}
-            style={styles.loadMore}
-            testID="focus-load-more"
-          >
-            {loadingMore ? (
-              <ActivityIndicator color={colors.primary} />
-            ) : (
-              <>
-                <Text style={styles.linkText}>Tải thêm</Text>
-                <Ionicons color={colors.primary} name="chevron-down" size={14} />
-              </>
-            )}
-          </PressableScale>
-        ) : null}
-      </Card>
-
-      {selectedItem === null ? (
-        <View style={styles.hintRow}>
-          <Ionicons color={colors.primary} name="arrow-up-circle-outline" size={20} />
-          <Text style={styles.hint}>Chọn một công việc để đặt thời lượng và bắt đầu.</Text>
-        </View>
-      ) : null}
-
-      {selectedItem ? (
-        <BottomSheet
-          closeLabel="Đóng"
-          closeTestID="focus-session-close"
-          onClose={() => setSelectedId(null)}
-          testID="focus-session-panel"
-          title="Bắt đầu tập trung"
-          visible
-        >
-          <View style={styles.sheetItem}>
-            <IconBadge iconSize={18} name="play-circle-outline" size={40} tone="primarySoft" />
-            <View style={styles.sheetItemCopy}>
-              <Text style={styles.sheetEyebrow}>Công việc đã chọn</Text>
-              <Text numberOfLines={2} style={styles.sheetItemTitle}>
-                {selectedItem.title}
-              </Text>
-            </View>
-          </View>
-          <StartSessionPanel
-            key={selectedItem.id}
-            onStarted={() => {
-              setSelectedId(null);
-              void maybeAskAlerts();
-            }}
-            workItemId={selectedItem.id}
-            workItemTitle={selectedItem.title}
+          {hasMore ? (
+            <Button
+              disabled={refreshing || !!listError}
+              label="Tải thêm"
+              loading={loadingMore}
+              onPress={() => void loadMore()}
+              testID="focus-load-more"
+              variant="secondary"
+            />
+          ) : null}
+          <Button icon="add" label="Tạo công việc" onPress={createItem} variant="secondary" />
+          <Button
+            icon="refresh-outline"
+            label="Làm mới"
+            loading={refreshing}
+            onPress={() => void refresh()}
+            testID="focus-items-refresh"
+            variant="ghost"
           />
         </BottomSheet>
       ) : null}
-    </Screen>
+    </SafeAreaView>
   );
 }
 
-function SessionClock({ session }: { session: ActiveFocusSession }) {
-  const [nowMs, setNowMs] = useState(() => Date.now());
+const TIMER_MODE_STORAGE_KEY = 'focus.timerMode.v1';
 
-  // One timer for the screen. Every tick recomputes from the server anchor
-  // instead of decrementing a counter, so background time cannot drift it.
+function SessionClock({
+  session,
+  pauseState,
+}: {
+  session: ActiveFocusSession;
+  pauseState?: SessionPauseState;
+}) {
+  const nowMs = useSessionClock();
+  const router = useRouter();
+  const { colors: palette } = useAppTheme();
+  const { height: windowHeight, width, fontScale } = useWindowDimensions();
+  const insets = useContext(SafeAreaInsetsContext);
+  const [timerMode, setTimerMode] = useState<'elapsed' | 'remaining'>('elapsed');
+  const timerTouchedRef = useRef(false);
+
   useEffect(() => {
-    const interval = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(interval);
+    let active = true;
+    void AsyncStorage.getItem(TIMER_MODE_STORAGE_KEY)
+      .then((stored) => {
+        if (active && !timerTouchedRef.current && (stored === 'elapsed' || stored === 'remaining')) {
+          setTimerMode(stored);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
+  const height = windowHeight - (insets?.top ?? 0) - (insets?.bottom ?? 0);
+  const compact = height < 700 || width / fontScale < 355;
+  const clockFirst = height < 530 || fontScale > 1.25;
+  const maxPauseMs = MAX_SESSION_PAUSE_SECONDS * 1000;
+  const livePausedMs = pauseState
+    ? Math.min(
+        maxPauseMs,
+        pauseState.accumulatedPausedMs +
+          (pauseState.isPaused && pauseState.pausedAtMs !== null
+            ? Math.max(0, nowMs - pauseState.pausedAtMs)
+            : 0)
+      )
+    : 0;
+  const pausedSeconds = Math.floor(livePausedMs / 1000);
+  const remainingPauseSeconds = Math.max(0, MAX_SESSION_PAUSE_SECONDS - pausedSeconds);
+  const timing = computeSessionTiming(session, nowMs, pausedSeconds);
+  const validDuration = Number.isSafeInteger(session.plannedSeconds) && session.plannedSeconds > 0;
+  const overtime = validDuration && timing.isOvertime;
+  const progress = validDuration ? Math.min(1, timing.elapsedSeconds / timing.totalSeconds) : 0;
+  const elapsed = formatDuration(timing.elapsedSeconds);
+  const displayedClock =
+    timerMode === 'remaining' && validDuration ? formatSessionTimer(timing) : elapsed;
+  const target = !validDuration ? '--:--' : timing.totalSeconds % 60 === 0
+    ? `${timing.totalSeconds / 60} phút` : formatDuration(timing.totalSeconds);
+  const reached = validDuration && !timing.remainingSeconds;
+  const sceneHeight = Math.round(Math.max(220, Math.min(width * 1.32,
+    height - (compact ? 280 : 340) - (overtime ? 88 : 0))));
 
-  const timing = computeSessionTiming(session, nowMs);
-  const progress = timing.isOvertime
-    ? 1
-    : timing.elapsedSeconds / Math.max(1, timing.totalSeconds);
-
+  const scene = (
+    <FocusMonthScene
+      key="month"
+      sceneHeight={sceneHeight}
+      sessionId={session.sessionId}
+      minute={Math.floor((nowMs + session.clockOffsetMs) / 60_000)}
+      progress={Number.isFinite(progress) ? progress : 0}
+      progressLabel={validDuration ? `đã trôi ${elapsed}, mục tiêu ${target}` : 'chưa có thời lượng dự kiến hợp lệ'}
+    />
+  );
   return (
-    <View style={styles.clockWrap}>
-      <ProgressRing
-        accessibilityLabel={`Thời gian còn lại ${formatDuration(timing.remainingSeconds)}`}
-        progress={progress}
-        size={260}
-        stroke={12}
-        style={styles.ring}
-        tone={timing.isOvertime ? 'accent' : 'light'}
-        trackColor="rgba(255, 253, 248, 0.18)"
-      >
-        <Text style={styles.timer} testID="session-timer">
-          {formatSessionTimer(timing)}
+    <View style={styles.clockContent}>
+      {!clockFirst ? scene : null}
+      <View style={[styles.clockWrap, clockFirst && styles.clockFirst]}>
+        <Text
+          numberOfLines={2}
+          style={[styles.activeTask, { color: palette.text }, clockFirst && styles.insetTask]}
+          testID="session-active-title"
+        >
+          {session.workItemTitle}
         </Text>
-        <Text style={styles.timerCaption}>
-          {timing.isOvertime ? 'đã vượt dự kiến' : 'còn lại'}
-        </Text>
-      </ProgressRing>
-
-      <Text style={styles.elapsed} testID="session-elapsed">
-        Đã trôi {formatDuration(timing.elapsedSeconds)} · Dự kiến{' '}
-        {formatDuration(timing.totalSeconds)}
-      </Text>
-
-      {timing.isOvertime ? (
-        <View style={styles.overtimePanel}>
-          <Ionicons color={colors.accentText} name="flame-outline" size={18} />
-          <Text style={styles.overtime} testID="session-overtime">
-            Đã quá thời gian dự kiến {formatDuration(timing.overtimeSeconds)}. Máy chủ sẽ tự kết
-            thúc phiên sau tối đa 2 giờ ân hạn và ghi nhận là đã hủy; bạn nên kết thúc chủ động.
+        <PressableScale
+          accessibilityHint="Chạm để đổi giữa đếm tăng và đếm ngược"
+          accessibilityLabel={
+            timerMode === 'remaining' && validDuration
+              ? `Còn lại ${displayedClock}`
+              : `Đã trôi ${elapsed}`
+          }
+          accessibilityRole="button"
+          onPress={() => {
+            timerTouchedRef.current = true;
+            setTimerMode((m) => {
+              const next = m === 'elapsed' ? 'remaining' : 'elapsed';
+              void AsyncStorage.setItem(TIMER_MODE_STORAGE_KEY, next).catch(() => {});
+              return next;
+            });
+          }}
+          scaleTo={0.98}
+          testID="session-timer-toggle"
+        >
+          <Text
+            accessibilityLabel={
+              timerMode === 'remaining' && validDuration
+                ? `Còn lại ${displayedClock}`
+                : `Đã trôi ${elapsed}`
+            }
+            adjustsFontSizeToFit
+            numberOfLines={1}
+            style={[styles.timer, compact && styles.compactTimer, { color: palette.text }]}
+            testID="session-timer"
+          >
+            {displayedClock}
           </Text>
+        </PressableScale>
+        <Text style={[styles.elapsed, { color: palette.muted }]} testID="session-elapsed">
+          {reached ? 'Đã đủ' : 'Mục tiêu'} {target}
+        </Text>
+        {validDuration ? (
+          <Text style={[styles.timerHint, { color: palette.muted }]}>
+            {timerMode === 'elapsed' ? 'Chạm đồng hồ để đếm ngược' : 'Chạm đồng hồ để đếm tăng'}
+          </Text>
+        ) : null}
+        {pauseState?.isPaused ? (
+          <View
+            style={[styles.pauseBadge, { backgroundColor: palette.warmSoft, borderColor: palette.warmBorder }]}
+            testID="session-pause-status"
+          >
+            <Ionicons color={palette.warmText} name="pause-circle" size={14} />
+            <Text style={[styles.pauseBadgeText, { color: palette.warmText }]}>
+              Đang tạm dừng · còn {formatDuration(remainingPauseSeconds)}
+            </Text>
+          </View>
+        ) : null}
+        <View style={[styles.progressTrack, { backgroundColor: palette.surfaceMuted }]}>
+          <View
+            style={[
+              styles.progressFill,
+              {
+                width: `${Math.round(progress * 100)}%`,
+                backgroundColor: reached ? palette.warm : palette.primary,
+              },
+            ]}
+          />
         </View>
-      ) : null}
+        {overtime ? (
+          <View style={[styles.overtimePanel, { backgroundColor: palette.warmSoft, borderColor: palette.warmBorder }]}>
+            <Ionicons color={palette.warmText} name="time-outline" size={18} />
+            <Text style={[styles.overtime, { color: palette.warmText }]} testID="session-overtime">
+              Đã quá mục tiêu {formatDuration(timing.overtimeSeconds)}. Sau tối đa 2 giờ nữa phiên sẽ
+              tự đóng ở trạng thái đã hủy — bạn nên kết thúc chủ động.
+            </Text>
+          </View>
+        ) : null}
+      </View>
+      {clockFirst ? scene : null}
+      <PressableScale
+        accessibilityLabel="Thu gọn phiên"
+        accessibilityHint="Về Công việc, đồng hồ vẫn chạy"
+        onPress={() => router.navigate('/(tabs)/tasks')}
+        style={styles.collapse}
+        testID="session-collapse"
+      >
+        <Ionicons color={clockFirst ? palette.text : colors.white} name="chevron-down" size={22} />
+      </PressableScale>
     </View>
   );
 }
@@ -647,6 +848,7 @@ function RecoveryNotice({
   recovery: SessionRecovery;
   onRetry: () => void;
 }) {
+  const { colors: palette } = useAppTheme();
   if (recovery.status !== 'unavailable' && recovery.status !== 'conflict') {
     return null;
   }
@@ -660,10 +862,10 @@ function RecoveryNotice({
         tone="surface"
       />
       <View style={styles.recoveryCopy}>
-        <Text style={styles.recoveryTitle} testID="session-recovery-title">
+        <Text style={[styles.recoveryTitle, { color: palette.text }]} testID="session-recovery-title">
           {failed ? 'Không kiểm tra được phiên' : 'Phiên chưa đồng bộ'}
         </Text>
-        <Text style={styles.recoveryMessage} testID="session-recovery-message">
+        <Text style={[styles.recoveryMessage, { color: palette.muted }]} testID="session-recovery-message">
           {recovery.message ??
             (failed
               ? 'Không kiểm tra được phiên đang chạy.'
@@ -671,147 +873,160 @@ function RecoveryNotice({
         </Text>
       </View>
       <PressableScale onPress={onRetry} scaleTo={0.96} testID="session-recovery-retry">
-        <Text style={styles.linkText}>Thử lại</Text>
+        <Text style={[styles.linkText, { color: palette.primary }]}>Thử lại</Text>
       </PressableScale>
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  activeHero: {
-    padding: spacing.lg,
-    borderRadius: radius.xxl,
+  activeScreen: { flex: 1 },
+  activeContent: {
+    flex: 1,
+    width: '100%',
+    maxWidth: layout.maxContentWidth,
+    alignSelf: 'center',
+    paddingBottom: spacing.sm,
+  },
+  activeScroll: { flexGrow: 1 },
+  clockContent: { flexGrow: 1 },
+  clockWrap: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  clockFirst: { paddingTop: spacing.lg },
+  insetTask: { paddingHorizontal: spacing.xxl },
+  collapse: {
+    position: 'absolute',
+    top: spacing.sm,
+    left: spacing.sm,
+    width: 44,
+    height: 44,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(7, 17, 32, 0.48)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
     alignItems: 'center',
-    gap: spacing.md,
+    justifyContent: 'center',
+  },
+  timer: {
+    fontFamily: fonts.bold,
+    fontSize: 72,
+    lineHeight: 84,
+    letterSpacing: -1.5,
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+  },
+  compactTimer: { fontSize: 56, lineHeight: 66 },
+  elapsed: { ...text.smallMedium, fontSize: 15, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  timerHint: {
+    fontFamily: fonts.regular,
+    fontSize: 11.5,
+    lineHeight: 16,
+    textAlign: 'center',
+    marginTop: 2,
+    opacity: 0.85,
+  },
+  progressTrack: {
+    width: '100%',
+    maxWidth: 180,
+    height: 3,
+    borderRadius: radius.pill,
+    alignSelf: 'center',
+    marginTop: spacing.xs,
     overflow: 'hidden',
   },
-  activeTop: {
-    alignSelf: 'stretch',
+  progressFill: {
+    height: '100%',
+    borderRadius: radius.pill,
+  },
+  activeTask: { ...text.h2, textAlign: 'center', marginBottom: spacing.xxs },
+  controls: { paddingHorizontal: spacing.md, gap: spacing.xs },
+  action: {
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
     gap: spacing.xs,
   },
-  livePill: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: spacing.xs,
-    paddingVertical: 4,
+  complete: {
+    minHeight: 54,
     borderRadius: radius.pill,
-    backgroundColor: 'rgba(255, 253, 248, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  completeLabel: { fontFamily: fonts.semibold, fontSize: 18, color: colors.white, flexShrink: 1 },
+  secondaryActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  secondary: { flex: 1 },
+  disabledAction: { opacity: 0.45 },
+  pauseBadge: {
+    alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-  },
-  liveDot: {
-    width: 7,
-    height: 7,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 5,
     borderRadius: radius.pill,
-    backgroundColor: colors.accent,
+    borderWidth: 1,
+    marginTop: spacing.xs,
   },
-  liveText: {
-    color: colors.onDark,
-    fontFamily: fonts.semibold,
-    fontSize: 11,
-    lineHeight: 16,
-    letterSpacing: 0.2,
-  },
-  activeTask: {
-    ...text.h2,
-    color: colors.white,
-  },
-  clockWrap: {
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-  ring: {
-    marginVertical: spacing.xs,
-  },
-  timer: {
-    color: colors.white,
-    fontFamily: fonts.extrabold,
-    fontSize: 56,
-    lineHeight: 64,
-    letterSpacing: -1.2,
-    fontVariant: ['tabular-nums'],
-  },
-  timerCaption: {
-    color: colors.onDarkMuted,
+  pauseBadgeText: {
     fontFamily: fonts.medium,
     fontSize: 12,
     lineHeight: 16,
-    marginTop: -spacing.xs,
+    fontVariant: ['tabular-nums'],
   },
-  elapsed: {
-    color: colors.onDarkMuted,
-    fontFamily: fonts.regular,
-    fontSize: 13,
-    lineHeight: 18,
+  resultReward: {
+    ...text.smallMedium,
     textAlign: 'center',
+    marginTop: spacing.xxs,
   },
+  cancelIcon: { opacity: 0.85 },
+  actionLabel: { ...text.smallMedium, flexShrink: 1 },
+  endError: { marginHorizontal: spacing.lg, marginTop: spacing.sm },
   overtimePanel: {
+    marginTop: spacing.sm,
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: spacing.xs,
     padding: spacing.sm,
+    borderWidth: 1,
     borderRadius: radius.md,
-    backgroundColor: colors.accentSoft,
   },
   overtime: {
     flex: 1,
-    color: colors.accentText,
     fontFamily: fonts.medium,
     fontSize: 12,
     lineHeight: 18,
-  },
-  detailLink: {
-    minHeight: 40,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 253, 248, 0.3)',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  detailLinkText: {
-    color: colors.onDark,
-    fontFamily: fonts.semibold,
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  controls: {
-    gap: spacing.sm,
   },
   resultHero: {
     gap: spacing.xs,
     alignItems: 'center',
   },
   resultCheck: {
-    width: 64,
-    height: 64,
+    width: 58,
+    height: 58,
     borderRadius: radius.pill,
-    backgroundColor: colors.accentSoft,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.xs,
   },
-  resultCheckMuted: {
-    backgroundColor: 'rgba(255, 253, 248, 0.16)',
-  },
   resultLabel: {
-    ...text.caption,
-    color: colors.onDarkMuted,
+    ...text.smallMedium,
     textAlign: 'center',
   },
   resultTime: {
-    color: colors.white,
-    fontFamily: fonts.extrabold,
-    fontSize: 50,
-    lineHeight: 58,
-    letterSpacing: -1.4,
+    fontFamily: fonts.bold,
+    fontSize: 46,
+    lineHeight: 54,
+    letterSpacing: -1.2,
     fontVariant: ['tabular-nums'],
     textAlign: 'center',
   },
   resultTask: {
     ...text.bodyMedium,
-    color: colors.onDark,
     textAlign: 'center',
     marginTop: spacing.xs,
   },
@@ -825,14 +1040,12 @@ const styles = StyleSheet.create({
   },
   missingMessage: {
     ...text.body,
-    color: colors.muted,
     textAlign: 'center',
   },
   checkingOrb: {
     width: 64,
     height: 64,
     borderRadius: radius.pill,
-    backgroundColor: colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -845,157 +1058,53 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     maxWidth: 320,
   },
-  idleHero: {
-    minHeight: 152,
-    padding: spacing.lg,
-    borderRadius: radius.xl,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    overflow: 'hidden',
+  prep: {
+    flexGrow: 1,
+    width: '100%',
+    maxWidth: layout.maxContentWidth,
+    alignSelf: 'center',
   },
-  idleHeroCopy: {
-    flex: 1,
-    gap: spacing.xxs,
+  prepBody: {
+    flexGrow: 1,
+    padding: layout.screenPadding,
+    paddingBottom: spacing.xl,
+    gap: spacing.lg,
+    justifyContent: 'space-evenly',
   },
-  idleEyebrow: {
-    ...text.caption,
-    color: colors.primary,
-  },
-  idleTitle: {
-    ...text.h2,
-  },
-  idleText: {
-    ...text.small,
-    marginTop: 2,
-  },
-  idleArt: {
-    width: 66,
-    height: 66,
-    borderRadius: radius.pill,
-    backgroundColor: 'rgba(255, 253, 248, 0.55)',
-    borderWidth: 1,
-    borderColor: 'rgba(46, 90, 67, 0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    transform: [{ rotate: '6deg' }],
-  },
-  listCard: {
-    gap: spacing.sm,
-  },
-  loadingBlock: {
-    alignItems: 'center',
+  prepCompact: { paddingVertical: spacing.sm, gap: spacing.sm },
+  itemButton: {
     gap: spacing.xs,
-    paddingVertical: spacing.xl,
+    minHeight: 56,
+    padding: spacing.md,
+    borderRadius: 20,
   },
-  mutedSmall: {
-    ...text.small,
-  },
-  errorBlock: {
-    gap: spacing.xs,
-    padding: spacing.sm,
-    borderRadius: radius.md,
-    backgroundColor: colors.dangerSoft,
-  },
+  itemType: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  itemHeading: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  itemTitle: { flex: 1 },
+  empty: { gap: spacing.md },
+  createItem: { minHeight: 56, borderRadius: 12 },
+  loadingBlock: { alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.xl },
+  notice: { gap: spacing.sm },
   error: {
-    color: colors.danger,
     fontFamily: fonts.medium,
     fontSize: 13,
     lineHeight: 18,
   },
   linkText: {
-    color: colors.primary,
     fontFamily: fonts.bold,
     fontSize: 13,
     lineHeight: 18,
     paddingVertical: spacing.xs,
   },
-  itemList: {
-    gap: spacing.xs,
-  },
   itemRow: {
-    minHeight: 62,
-    padding: spacing.sm,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-  itemRowSelected: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primarySoft,
-  },
-  radio: {
-    width: 22,
-    height: 22,
-    borderRadius: radius.pill,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  radioSelected: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primary,
-  },
-  itemCopy: {
-    flex: 1,
-    gap: 2,
-    minWidth: 0,
-  },
-  itemTitle: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  itemMeta: {
-    ...text.small,
-    fontSize: 12,
-    lineHeight: 16,
-  },
-  loadMore: {
-    minHeight: 44,
-    alignSelf: 'center',
-    paddingHorizontal: spacing.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  sheetItem: {
+    minHeight: 64,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    padding: spacing.sm,
-    borderRadius: radius.md,
-    backgroundColor: colors.primarySoft,
   },
-  sheetItemCopy: {
-    flex: 1,
-    gap: 1,
-    minWidth: 0,
-  },
-  sheetEyebrow: {
-    ...text.caption,
-    color: colors.primary,
-  },
-  sheetItemTitle: {
-    ...text.h3,
-  },
-  hintRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.xs,
-  },
-  hint: {
-    ...text.small,
-    flex: 1,
-  },
+  itemCopy: { flex: 1, gap: spacing.xxs },
   recovery: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1006,13 +1115,11 @@ const styles = StyleSheet.create({
     gap: 1,
   },
   recoveryTitle: {
-    color: colors.text,
     fontFamily: fonts.bold,
     fontSize: 14,
     lineHeight: 20,
   },
   recoveryMessage: {
-    color: colors.muted,
     fontFamily: fonts.regular,
     fontSize: 12,
     lineHeight: 17,

@@ -22,10 +22,10 @@ export default function WelcomeScreen() {
           </View>
           <SafeAreaView edges={['top']}>
             <View style={styles.brand}>
-              <Svg width={40} height={36} viewBox="0 0 40 36">
-                <Path fill={colors.white} d="M19 34v-6C19 16 2 27 1 4c12 2 17 8 19 20C22 12 27 6 39 4c-1 23-18 12-18 24v6Z" />
+              <Svg width={36} height={32} viewBox="0 0 40 36">
+                <Path fill={colors.warmText} d="M19 34v-6C19 16 2 27 1 4c12 2 17 8 19 20C22 12 27 6 39 4c-1 23-18 12-18 24v6Z" />
               </Svg>
-              <Text style={[text.display, { color: colors.white }]}>Focus</Text>
+              <Text style={[text.h1, { color: colors.white }]}>Focus</Text>
             </View>
           </SafeAreaView>
         </View>
@@ -52,10 +52,10 @@ const styles = StyleSheet.create({
   center: { textAlign: 'center' },
   actions: {
     gap: spacing.sm,
-    paddingTop: spacing.xxxl,
+    paddingTop: spacing.xl,
     paddingHorizontal: layout.screenPadding,
-    paddingBottom: spacing.lg,
+    paddingBottom: spacing.xl,
   },
-  compact: { paddingTop: spacing.lg, paddingBottom: spacing.xs, gap: spacing.xs },
-  primary: { minHeight: 54, borderRadius: 12 },
+  compact: { paddingTop: spacing.md, paddingBottom: spacing.sm, gap: spacing.xs },
+  primary: { minHeight: 54 },
 });

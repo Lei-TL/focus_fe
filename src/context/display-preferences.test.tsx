@@ -28,9 +28,9 @@ test('switchAccountDuringRead', async () => {
   jest.mocked(AsyncStorage.getItem).mockReturnValueOnce(delayed);
   const { rerender } = render(view('a'));
   rerender(view('b'));
-  await screen.findByText('dark 50 true false');
+  await screen.findByText('auto 50 true false');
   await act(async () => finishA(JSON.stringify({ theme: 'system', durationMinutes: 25 })));
-  expect(screen.getByText('dark 50 true false')).toBeTruthy();
+  expect(screen.getByText('auto 50 true false')).toBeTruthy();
   expect((await readPreferences('b')).durationMinutes).toBeNull();
 });
 

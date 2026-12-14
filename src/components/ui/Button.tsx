@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
   ActivityIndicator,
   StyleSheet,
@@ -11,7 +12,7 @@ import {
 import { PressableScale } from '@/components/ui/PressableScale';
 import type { IoniconName } from '@/components/ui/icons';
 import { useAppTheme } from '@/theme/theme-context';
-import { type AppColors, fonts, radius, spacing } from '@/theme/tokens';
+import { type AppColors, darkColors, fonts, radius, spacing } from '@/theme/tokens';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'dangerSolid';
 
@@ -37,15 +38,15 @@ function buttonTone(colors: AppColors, variant: ButtonVariant, onDark: boolean) 
 
   switch (variant) {
     case 'primary':
-      return { background: colors.action, ink: colors.white };
+      return { background: colors.action, border: 'rgba(255, 255, 255, 0.14)', ink: colors.white };
     case 'secondary':
-      return { background: colors.primarySoft, ink: colors.primaryDeep };
+      return { background: colors.surfaceMuted, border: colors.border, ink: colors.text };
     case 'ghost':
       return { background: colors.transparent, ink: colors.primary };
     case 'danger':
       return { background: colors.transparent, border: colors.danger, ink: colors.danger };
     case 'dangerSolid':
-      return { background: colors.dangerAction, ink: colors.white };
+      return { background: colors.dangerAction, border: 'rgba(255, 255, 255, 0.12)', ink: colors.white };
   }
 }
 
@@ -83,6 +84,15 @@ export function Button({
         style,
       ]}
     >
+      {variant === 'primary' && !onDark ? (
+        <LinearGradient
+          colors={colors === darkColors ? ['#3A7CE0', '#2458B5'] : ['#2D6E8E', '#1E506B']}
+          end={{ x: 0.5, y: 1 }}
+          pointerEvents="none"
+          start={{ x: 0.5, y: 0 }}
+          style={StyleSheet.absoluteFill}
+        />
+      ) : null}
       {loading ? (
         <ActivityIndicator color={tone.ink} testID={loadingTestID} />
       ) : (
@@ -102,7 +112,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
     borderWidth: 1,
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -116,7 +127,7 @@ const styles = StyleSheet.create({
   label: {
     flexShrink: 1,
     textAlign: 'center',
-    fontFamily: fonts.bold,
+    fontFamily: fonts.semibold,
     fontSize: 15,
     lineHeight: 20,
   },

@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -19,6 +19,7 @@ import { TextField } from '@/components/ui/TextField';
 import { FormField } from '@/components/work-items/FormField';
 import type { CreateWorkItemRequest } from '@/core/api/types';
 import {
+  buildDeadlinePresets,
   validateWorkItemForm,
   type WorkItemFormErrors,
   type WorkItemFormMode,
@@ -26,6 +27,7 @@ import {
 } from '@/services/work-item-form';
 import {
   workItemComplexityOptions,
+  workItemTypeLabel,
   workItemTypeOptions,
 } from '@/services/work-item-options';
 import { useAppTheme } from '@/theme/theme-context';
@@ -60,10 +62,26 @@ export function WorkItemForm({
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [values, setValues] = useState(initialValues);
   const [errors, setErrors] = useState<WorkItemFormErrors>({});
+  const classificationDirtyRef = useRef(false);
+  const [showClassification, setShowClassification] = useState(() => mode === 'update');
+  const [showMore, setShowMore] = useState(
+    () =>
+      mode === 'update' ||
+      Boolean(initialValues.description.trim() || initialValues.deadline.trim() || initialValues.userEstimateMinutes.trim())
+  );
   const [clearedServerFields, setClearedServerFields] = useState<{
     source: WorkItemFormErrors | undefined;
     keys: Set<keyof WorkItemFormErrors>;
   }>({ source: undefined, keys: new Set() });
+
+  useEffect(() => {
+    if (mode !== 'create' || classificationDirtyRef.current) return;
+    setValues((current) =>
+      current.type === initialValues.type && current.complexity === initialValues.complexity
+        ? current
+        : { ...current, type: initialValues.type, complexity: initialValues.complexity }
+    );
+  }, [initialValues.complexity, initialValues.type, mode]);
 
   const clearedServerKeys =
     clearedServerFields.source === serverFieldErrors
@@ -83,6 +101,9 @@ export function WorkItemForm({
     key: K,
     value: WorkItemFormValues[K]
   ) {
+    if (key === 'type' || key === 'complexity') {
+      classificationDirtyRef.current = true;
+    }
     setValues((current) => ({ ...current, [key]: value }));
     setErrors((current) => clearFieldError(current, key as keyof WorkItemFormErrors));
 
@@ -118,6 +139,14 @@ export function WorkItemForm({
   }
 
   const isCreate = mode === 'create';
+  const classificationExpanded =
+    showClassification || Boolean(errorFor('type') || errorFor('complexity'));
+  const complexityLabel =
+    workItemComplexityOptions.find((option) => option.value === values.complexity)?.label ??
+    values.complexity;
+  const moreExpanded =
+    showMore ||
+    Boolean(errorFor('description') || errorFor('deadline') || errorFor('userEstimateMinutes'));
 
   return (
     <KeyboardAvoidingView
@@ -144,9 +173,6 @@ export function WorkItemForm({
                 <Ionicons color={colors.primaryDeep} name="chevron-back" size={22} />
               </PressableScale>
               <View style={styles.headerCopy}>
-                <Text style={styles.eyebrow}>
-                  {isCreate ? 'Mầm việc mới' : 'Chỉnh sửa'}
-                </Text>
                 <Text style={styles.title}>
                   {isCreate ? 'Tạo công việc' : 'Sửa công việc'}
                 </Text>
@@ -165,71 +191,143 @@ export function WorkItemForm({
                 value={values.title}
               />
 
-              <TextField
-                editable={!submitting}
-                error={errorFor('description')}
-                label="Mô tả"
-                maxLength={5000}
-                multiline
-                onChangeText={(value) => setField('description', value)}
-                placeholder="Mô tả thêm (không bắt buộc)"
-                testID={`${testIDPrefix}-description`}
-                value={values.description}
-              />
+              {isCreate ? (
+                <PressableScale
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: classificationExpanded }}
+                  onPress={() => setShowClassification((prev) => !prev)}
+                  scaleTo={0.985}
+                  style={[
+                    styles.classificationSummary,
+                    { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
+                  ]}
+                  testID={`${testIDPrefix}-classification-toggle`}
+                >
+                  <View style={styles.classificationCopy}>
+                    <Text style={[styles.classificationLabel, { color: colors.muted }]}>
+                      Phân loại mặc định
+                    </Text>
+                    <Text style={[styles.classificationValue, { color: colors.text }]}>
+                      {workItemTypeLabel(values.type)} · {complexityLabel}
+                    </Text>
+                  </View>
+                  <Text style={[styles.classificationAction, { color: colors.primary }]}>
+                    {classificationExpanded ? 'Xong' : 'Đổi'}
+                  </Text>
+                </PressableScale>
+              ) : null}
 
-              <FormField error={errorFor('type')} label="Loại công việc">
-                <View style={styles.chipRow}>
-                  {workItemTypeOptions.map((option) => (
-                    <Chip
-                      key={option.value}
-                      disabled={submitting}
-                      label={option.label}
-                      onPress={() => setField('type', option.value)}
-                      selected={values.type === option.value}
-                      testID={`${testIDPrefix}-type-${option.value}`}
-                    />
-                  ))}
-                </View>
-              </FormField>
+              {classificationExpanded ? (
+                <>
+                  <FormField error={errorFor('type')} label="Loại công việc">
+                    <View style={styles.chipRow}>
+                      {workItemTypeOptions.map((option) => (
+                        <Chip
+                          key={option.value}
+                          disabled={submitting}
+                          label={option.label}
+                          onPress={() => setField('type', option.value)}
+                          selected={values.type === option.value}
+                          testID={`${testIDPrefix}-type-${option.value}`}
+                        />
+                      ))}
+                    </View>
+                  </FormField>
 
-              <FormField error={errorFor('complexity')} label="Độ phức tạp">
-                <View style={styles.chipRow}>
-                  {workItemComplexityOptions.map((option) => (
-                    <Chip
-                      key={option.value}
-                      disabled={submitting}
-                      label={option.label}
-                      onPress={() => setField('complexity', option.value)}
-                      selected={values.complexity === option.value}
-                      testID={`${testIDPrefix}-complexity-${option.value}`}
-                    />
-                  ))}
-                </View>
-              </FormField>
+                  <FormField error={errorFor('complexity')} label="Độ phức tạp">
+                    <View style={styles.chipRow}>
+                      {workItemComplexityOptions.map((option) => (
+                        <Chip
+                          key={option.value}
+                          disabled={submitting}
+                          label={option.label}
+                          onPress={() => setField('complexity', option.value)}
+                          selected={values.complexity === option.value}
+                          testID={`${testIDPrefix}-complexity-${option.value}`}
+                        />
+                      ))}
+                    </View>
+                  </FormField>
+                </>
+              ) : null}
 
-              <TextField
-                autoCapitalize="none"
-                autoCorrect={false}
-                editable={!submitting}
-                error={errorFor('deadline')}
-                hint="ISO 8601 kèm múi giờ, hoặc giờ địa phương dạng 2026-10-31T18:00."
-                label="Hạn chót"
-                onChangeText={(value) => setField('deadline', value)}
-                placeholder="2026-10-31T18:00"
-                testID={`${testIDPrefix}-deadline`}
-                value={values.deadline}
-              />
+              <PressableScale
+                accessibilityRole="button"
+                accessibilityState={{ expanded: moreExpanded }}
+                onPress={() => setShowMore((prev) => !prev)}
+                scaleTo={0.98}
+                style={styles.moreToggle}
+                testID={`${testIDPrefix}-more-toggle`}
+              >
+                <Text style={[styles.moreToggleText, { color: colors.primary }]}>
+                  {moreExpanded ? 'Ẩn tùy chọn thêm' : 'Tùy chọn thêm (mô tả, hạn chót, ước lượng)'}
+                </Text>
+                <Ionicons
+                  color={colors.primary}
+                  name={moreExpanded ? 'chevron-up' : 'chevron-down'}
+                  size={16}
+                />
+              </PressableScale>
 
-              <TextField
-                editable={!submitting}
-                error={errorFor('userEstimateMinutes')}
-                keyboardType="number-pad"
-                label="Ước lượng (phút)"
-                onChangeText={(value) => setField('userEstimateMinutes', value)}
-                placeholder="Ví dụ: 90"
-                testID={`${testIDPrefix}-estimate`}
-                value={values.userEstimateMinutes}
-              />
+              {moreExpanded ? (
+                <>
+                  <TextField
+                    editable={!submitting}
+                    error={errorFor('description')}
+                    label="Mô tả"
+                    maxLength={5000}
+                    multiline
+                    onChangeText={(value) => setField('description', value)}
+                    placeholder="Mô tả thêm (không bắt buộc)"
+                    testID={`${testIDPrefix}-description`}
+                    value={values.description}
+                  />
+
+                  <TextField
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    editable={!submitting}
+                    error={errorFor('deadline')}
+                    hint="Chọn nhanh bên dưới hoặc nhập YYYY-MM-DDTHH:mm"
+                    label="Hạn chót"
+                    onChangeText={(value) => setField('deadline', value)}
+                    placeholder="2026-12-31T18:00"
+                    testID={`${testIDPrefix}-deadline`}
+                    value={values.deadline}
+                  />
+                  <View style={styles.chipRow}>
+                    {buildDeadlinePresets().map((preset) => (
+                      <Chip
+                        key={preset.id}
+                        disabled={submitting}
+                        label={preset.label}
+                        onPress={() => setField('deadline', preset.value)}
+                        selected={values.deadline === preset.value}
+                        testID={`${testIDPrefix}-deadline-${preset.id}`}
+                      />
+                    ))}
+                    {values.deadline ? (
+                      <Chip
+                        disabled={submitting}
+                        label="Xóa"
+                        onPress={() => setField('deadline', '')}
+                        testID={`${testIDPrefix}-deadline-clear`}
+                      />
+                    ) : null}
+                  </View>
+
+                  <TextField
+                    editable={!submitting}
+                    error={errorFor('userEstimateMinutes')}
+                    keyboardType="number-pad"
+                    label="Ước lượng (phút)"
+                    onChangeText={(value) => setField('userEstimateMinutes', value)}
+                    placeholder="Ví dụ: 90"
+                    testID={`${testIDPrefix}-estimate`}
+                    value={values.userEstimateMinutes}
+                  />
+                </>
+              ) : null}
 
               {serverError ? (
                 <View style={styles.errorBox}>
@@ -316,6 +414,46 @@ const createStyles = (colors: AppColors) => StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.xs,
+  },
+  moreToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: spacing.xs,
+  },
+  moreToggleText: {
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  classificationSummary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  classificationCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  classificationLabel: {
+    fontFamily: fonts.regular,
+    fontSize: 11,
+    lineHeight: 15,
+  },
+  classificationValue: {
+    fontFamily: fonts.medium,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  classificationAction: {
+    fontFamily: fonts.semibold,
+    fontSize: 13,
+    lineHeight: 18,
   },
   errorBox: {
     flexDirection: 'row',

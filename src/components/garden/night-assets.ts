@@ -3,6 +3,7 @@
 // Clip the front from y=221, just above the inner rim at y=245.
 export const nightAssets = {
   window: require('../../../assets/tree/night/window.png'),
+  windowDay: require('../../../assets/tree/night/window-day.png'),
   pot: require('../../../assets/tree/night/pot.png'),
   leaves: require('../../../assets/tree/night/leaves.png'),
 } as const;

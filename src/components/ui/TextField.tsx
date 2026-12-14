@@ -59,8 +59,8 @@ export function TextField({
           styles.inputShell,
           multiline ? styles.inputShellMultiline : null,
           {
-            borderColor: hasError ? colors.danger : focused ? colors.primary : colors.border,
-            backgroundColor: hasError ? colors.dangerSoft : colors.surface,
+            borderColor: hasError ? colors.danger : focused ? colors.warmBorder : colors.border,
+            backgroundColor: hasError ? colors.dangerSoft : focused ? colors.surfaceRaised : colors.surfaceMuted,
           },
           !editable ? styles.disabled : null,
         ]}
@@ -128,12 +128,14 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   label: {
-    ...text.label,
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    lineHeight: 18,
   },
   inputShell: {
     minHeight: 52,
     borderWidth: 1,
-    borderRadius: radius.md,
+    borderRadius: 18,
     justifyContent: 'center',
   },
   inputShellMultiline: {

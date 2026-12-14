@@ -4,6 +4,7 @@ export const MIN_SESSION_MINUTES = 15;
 export const MAX_SESSION_MINUTES = 90;
 export const DEFAULT_PROFILE_SESSION_MINUTES = 50;
 export const SESSION_DURATION_PRESETS = [25, 50, 90] as const;
+export const MAX_SESSION_PAUSE_SECONDS = 300;
 
 export type SessionAnchor = {
   serverStartTime: string;
@@ -54,12 +55,18 @@ export function estimateClockOffset(serverTimestamp: string, receivedAtDeviceMs:
   return serverMs - receivedAtDeviceMs;
 }
 
-export function computeSessionTiming(anchor: SessionAnchor, deviceNowMs: number): SessionTiming {
+export function computeSessionTiming(
+  anchor: SessionAnchor,
+  deviceNowMs: number,
+  pausedSeconds = 0
+): SessionTiming {
   const totalSeconds = Math.max(0, Math.floor(anchor.plannedSeconds));
   const startMs = Date.parse(anchor.serverStartTime);
   const serverNowMs = deviceNowMs + anchor.clockOffsetMs;
   const elapsedMs = Number.isNaN(startMs) ? 0 : Math.max(0, serverNowMs - startMs);
-  const elapsedSeconds = Math.floor(elapsedMs / 1000);
+  const rawElapsedSeconds = Math.floor(elapsedMs / 1000);
+  const pauseDeduction = Number.isFinite(pausedSeconds) ? Math.max(0, Math.floor(pausedSeconds)) : 0;
+  const elapsedSeconds = Math.max(0, rawElapsedSeconds - pauseDeduction);
   const remainingSeconds = Math.max(0, totalSeconds - elapsedSeconds);
   const overtimeSeconds = Math.max(0, elapsedSeconds - totalSeconds);
 

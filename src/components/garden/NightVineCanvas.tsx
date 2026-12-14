@@ -9,7 +9,8 @@ import { makeNightVine, nightViewport, petioleCurve, temporaryLeaf, type NightLe
 import type { SkiaTreePreviewProps } from './SkiaTreePreview';
 import TreeWind from './TreeWind';
 import { useSafeSkiaImage } from './use-safe-skia-image';
-import { vinePoint, type VinePoint } from './vine-lsystem';
+import { vineHash, vinePoint, type VinePoint } from './vine-lsystem';
+import { useAppTheme } from '@/theme/theme-context';
 
 type Props = SkiaTreePreviewProps & GardenClusterOptions & {
   sceneMode?: 'focus' | 'garden';
@@ -57,15 +58,50 @@ const unscored = [
   0.25, 0.55, 0.22, 0, 0.21, 0, 0, 0, 1, 0,
 ];
 
-function leafFilter(color: string) {
-  if (!/^#[a-f\d]{6}$/i.test(color)) return undefined;
-  const gain = (i: number) => 0.9 + 0.1 * parseInt(color.slice(i, i + 2), 16) / 255;
-  return [gain(1), 0, 0, 0, 0, 0, gain(3), 0, 0, 0, 0, 0, gain(5), 0, 0, 0, 0, 0, 1, 0];
+const dayPotMatrix = [
+  0.88, 0.08, 0.04, 0, 0.02,
+  0.04, 0.90, 0.06, 0, 0.02,
+  0.02, 0.06, 0.92, 0, 0.03,
+  0, 0, 0, 1, 0,
+];
+
+function leafFilter(color: string, isDark: boolean, heightRatio: number, leafId: string) {
+  const validHex = /^#[a-f\d]{6}$/i.test(color);
+  const baseGain = (i: number) => validHex ? 0.9 + 0.1 * parseInt(color.slice(i, i + 2), 16) / 255 : 1;
+  const jitter = 0.94 + 0.12 * vineHash(leafId + ':tone');
+  const sunLift = 0.92 + 0.18 * heightRatio;
+  const rGain = baseGain(1) * jitter * (isDark ? 1 : 1.05);
+  const gGain = baseGain(3) * jitter * sunLift * (isDark ? 1 : 1.04);
+  const bGain = baseGain(5) * jitter * (isDark ? 1 : 0.86);
+  const lift = isDark ? 0.02 * heightRatio : 0.04 + 0.04 * heightRatio;
+  return [
+    rGain, 0, 0, 0, lift * 0.4,
+    0, gGain, 0, 0, lift * 0.8,
+    0, 0, bGain, 0, lift,
+    0, 0, 0, 1, 0,
+  ];
 }
 
-function Blade({ leaf, atlas, tint }: { leaf: NightLeaf; atlas: SkImage; tint?: number[] }) {
+function Blade({
+  leaf,
+  atlas,
+  color,
+  isDark,
+  treeHeight,
+}: {
+  leaf: NightLeaf;
+  atlas: SkImage;
+  color: string;
+  isDark: boolean;
+  treeHeight: number;
+}) {
   const { base, side, angle, length, width, sprite } = leaf;
-  const colors = leaf.kind === 'withered' ? withered : leaf.quality === null ? unscored : tint;
+  const heightRatio = Math.max(0, Math.min(1, -base.y / Math.max(1, treeHeight)));
+  const colors = leaf.kind === 'withered'
+    ? withered
+    : leaf.quality === null
+      ? unscored
+      : leafFilter(color, isDark, heightRatio, leaf.id);
   // The atlas vein junction stays at local (0, 0), including reflected leaves.
   const clip = { x: sprite.x - sprite.baseX, y: sprite.y - sprite.baseY, width: sprite.width, height: sprite.height };
   return <Group opacity={leaf.opacity} transform={[
@@ -103,7 +139,7 @@ function Bamboo({ height }: { height: number }) {
   </Group>;
 }
 
-function Pot({ image, width }: { image: SkImage; width: number }) {
+function Pot({ image, width, isDark }: { image: SkImage; width: number; isDark: boolean }) {
   // Scale the visible 1010px rim, keeping the soil at (627,205) under the stake.
   return <Group transform={[{ scale: width / 1010 }]}>
     <Path path="M -285 923 L 222 850 L 1232 1062 L 931 1340 Z">
@@ -111,7 +147,9 @@ function Pot({ image, width }: { image: SkImage; width: number }) {
     </Path>
     <Oval x={-345} y={886} width={737} height={92} color="#170D22" opacity={0.34} />
     <Oval x={-316} y={892} width={654} height={72} color="#140712" opacity={0.56} />
-    <Image sampling={textureSampling()} image={image} x={-627} y={-205} width={1254} height={1254} fit="fill" />
+    <Image sampling={textureSampling()} image={image} x={-627} y={-205} width={1254} height={1254} fit="fill">
+      {!isDark ? <ColorMatrix matrix={dayPotMatrix} /> : null}
+    </Image>
     <Oval x={-85} y={-10} width={144} height={21} color="#210F13" opacity={0.58} />
   </Group>;
 }
@@ -183,26 +221,31 @@ function shootPaths(tree: NightVine) {
   });
 }
 
-function Growth({ leaf }: { leaf: NonNullable<ReturnType<typeof temporaryLeaf>> }) {
+function Growth({ leaf, isDark }: { leaf: NonNullable<ReturnType<typeof temporaryLeaf>>; isDark: boolean }) {
   const { start, base, length, tip } = leaf;
   const angle = Math.atan2(tip.y - base.y, tip.x - base.x);
   const shape = `M 0 0 C ${-0.05 * length} ${-0.44 * length} ${0.43 * length} ${-0.31 * length} ${length} 0 C ${0.53 * length} ${0.13 * length} ${0.29 * length} ${0.53 * length} 0 0 Z`;
+  const vein = `M ${0.06 * length} 0 Q ${0.48 * length} ${-0.05 * length} ${0.86 * length} 0`;
+  const petioleColor = isDark ? '#B4C98C' : '#6A8B5E';
+  const fillColor = isDark ? '#43E9F9' : '#1E7399';
+  const strokeColor = isDark ? '#76F4FF' : '#1A5E7D';
+  const veinColor = isDark ? '#DDF8FF' : '#EBF9FF';
   return <Group>
-    <Path path={curvePath(petioleCurve(start, base))} style="stroke" strokeWidth={1.4} color="#B4C98C" />
+    <Path path={curvePath(petioleCurve(start, base))} style="stroke" strokeWidth={1.4} color={petioleColor} />
     <Group transform={[{ translateX: base.x }, { translateY: base.y }, { rotate: angle }]}>
-      <Path path={shape} color="#43E9F9" opacity={0.10} />
-      <Path path={shape} color="#76F4FF" style="stroke" strokeWidth={1.32} strokeCap="round">
+      <Path path={shape} color={fillColor} opacity={isDark ? 0.14 : 0.22} />
+      <Path path={shape} color={strokeColor} style="stroke" strokeWidth={1.32} strokeCap="round">
         <DashPathEffect intervals={[2.1, 2.2]} />
       </Path>
+      <Path path={vein} color={veinColor} style="stroke" strokeWidth={0.9} strokeCap="round" opacity={0.6} />
     </Group>
   </Group>;
 }
 
-function Foliage({ tree, bands, atlas, color }: {
-  tree: NightVine; bands: ReturnType<typeof stemBands>; atlas: SkImage; color: string;
+function Foliage({ tree, bands, atlas, color, isDark }: {
+  tree: NightVine; bands: ReturnType<typeof stemBands>; atlas: SkImage; color: string; isDark: boolean;
 }) {
   const { stem, bark, ridge, glint, reflected } = bands;
-  const tint = useMemo(() => leafFilter(color), [color]);
   const shoots = useMemo(() => shootPaths(tree), [tree]);
   const tip = tree.axis.at(-1)!.end;
   return <Group>
@@ -233,7 +276,7 @@ function Foliage({ tree, bands, atlas, color }: {
         <Path path={path} style="stroke" strokeWidth={0.8} color={leaf.placement === 'pending' ? '#C4EBFF' : '#B4BC86'} />
       </Group>;
     })}
-    {tree.leaves.map(leaf => <Blade key={leaf.id} leaf={leaf} atlas={atlas} tint={tint} />)}
+    {tree.leaves.map(leaf => <Blade key={leaf.id} atlas={atlas} color={color} isDark={isDark} leaf={leaf} treeHeight={tree.height} />)}
   </Group>;
 }
 
@@ -272,8 +315,9 @@ export default function NightVineCanvas({
   geometry, identity, sessionTypes, sessionQualities, color, groupedLeaves, fallback,
   sceneMode = 'garden', sceneHeight = 400, progress, windEnabled = true, onOpenSessions, workItemTitles,
 }: Props) {
+  const { isDark } = useAppTheme();
   const [width, setWidth] = useState(0);
-  const background = useSafeSkiaImage(nightAssets.window);
+  const background = useSafeSkiaImage(isDark ? nightAssets.window : nightAssets.windowDay);
   const pot = useSafeSkiaImage(nightAssets.pot);
   const atlas = useSafeSkiaImage(nightAssets.leaves, prepareLeafTexture);
   const tree = useMemo(() => makeNightVine(geometry, identity, sessionTypes, sessionQualities, groupedLeaves),
@@ -297,8 +341,8 @@ export default function NightVineCanvas({
     <View style={frame}>
       <Canvas style={frame} pointerEvents="none">
         <Group transform={transform}>
-          <Foliage tree={tree} bands={bands} atlas={atlas.image} color={color} />
-          {growth ? <Growth leaf={growth} /> : null}
+          <Foliage tree={tree} bands={bands} atlas={atlas.image} color={color} isDark={isDark} />
+          {growth ? <Growth isDark={isDark} leaf={growth} /> : null}
         </Group>
       </Canvas>
       {clusters ? <ClusterButtons clusters={clusters} onOpenSessions={onOpenSessions} workItemTitles={workItemTitles} />
@@ -321,7 +365,7 @@ export default function NightVineCanvas({
           <Image sampling={textureSampling()} image={background.image} fit="fill" x={close ? -width * 0.51 : 0} y={close ? -sceneHeight * 0.48 : 0}
             width={close ? width * 1.82 : width} height={close ? sceneHeight * 2.23 : sceneHeight} />
           {!close ? <Group transform={[{ translateX: rootX }, { translateY: rootY }]}>
-            <Pot image={pot.image} width={potWidth} />
+            <Pot image={pot.image} width={potWidth} isDark={isDark} />
           </Group> : null}
           {tree.stake ? <Group transform={transform}>
             <Bamboo height={tree.height} />

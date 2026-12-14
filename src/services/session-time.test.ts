@@ -103,6 +103,25 @@ describe('computeSessionTiming', () => {
       remainingSeconds: 900,
     });
   });
+
+  test('subtracts paused seconds without going negative or breaking on NaN', () => {
+    const anchor = { serverStartTime: SERVER_START, plannedSeconds: 900, clockOffsetMs: 0 };
+
+    expect(computeSessionTiming(anchor, START_MS + 300_000, 120)).toMatchObject({
+      elapsedSeconds: 180,
+      remainingSeconds: 720,
+      overtimeSeconds: 0,
+      isOvertime: false,
+    });
+    expect(computeSessionTiming(anchor, START_MS + 60_000, 120)).toMatchObject({
+      elapsedSeconds: 0,
+      remainingSeconds: 900,
+    });
+    expect(computeSessionTiming(anchor, START_MS + 60_000, Number.NaN)).toMatchObject({
+      elapsedSeconds: 60,
+      remainingSeconds: 840,
+    });
+  });
 });
 
 describe('formatDuration', () => {

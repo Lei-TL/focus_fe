@@ -182,7 +182,7 @@ export function AuthScaffold(props: Props) {
                 onPress={() => router.canGoBack() ? router.back() : router.replace('/(auth)/welcome')}
                 style={[styles.back, { backgroundColor: colors.overlay }]}
               >
-                <Ionicons name="arrow-back" size={25} color={colors.white} />
+                <Ionicons name="arrow-back" size={22} color={colors.white} />
               </PressableScale>
             </SafeAreaView>
           </View>
@@ -192,7 +192,7 @@ export function AuthScaffold(props: Props) {
           </Text>
 
           {props.mode === 'login' && props.onRetryBootstrap ? (
-            <View testID="login-retry-banner" style={[styles.inset, styles.retry, { backgroundColor: colors.accentSoft }]}>
+            <View testID="login-retry-banner" style={[styles.inset, styles.retry, { backgroundColor: colors.accentSoft, borderColor: colors.border }]}>
               <Text accessibilityRole="alert" style={[text.body, { color: colors.accentText }]}>
                 Không khôi phục được phiên đăng nhập. Kiểm tra kết nối rồi thử lại.
               </Text>
@@ -238,6 +238,7 @@ export function AuthScaffold(props: Props) {
             hint={registering ? `Tối thiểu ${MIN_PASSWORD_LENGTH} ký tự.` : undefined}
             autoCapitalize="none"
             autoCorrect={false}
+            placeholder="Nhập mật khẩu"
             secureTextEntry={!passwordVisible}
             textContentType={registering ? 'newPassword' : 'password'}
             onSubmitEditing={() => void submit()}
@@ -295,22 +296,24 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: layout.maxContentWidth,
     alignSelf: 'center',
-    gap: spacing.xl,
-    paddingBottom: spacing.lg,
+    gap: spacing.lg,
+    paddingBottom: spacing.xl,
   },
   compact: { gap: spacing.sm, paddingBottom: spacing.xs },
   inset: { marginHorizontal: layout.screenPadding },
   input: { fontSize: 16 },
   error: { ...text.smallMedium, marginTop: spacing.xs },
   actions: { gap: spacing.xs },
-  primary: { minHeight: 54, borderRadius: radius.sm },
+  primary: { minHeight: 54 },
   back: {
     width: 44,
     height: 44,
     margin: spacing.sm,
     borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  retry: { padding: spacing.sm, borderRadius: radius.sm },
+  retry: { padding: spacing.sm, borderRadius: radius.md, borderWidth: 1 },
 });

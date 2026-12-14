@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import * as Native from 'react-native';
 
 import { WorkItemForm } from '@/components/work-items/WorkItemForm';
-import { emptyWorkItemFormValues } from '@/services/work-item-form';
+import { buildDeadlinePresets, emptyWorkItemFormValues } from '@/services/work-item-form';
 import { AppThemeProvider } from '@/theme/theme-context';
 import { darkColors, lightColors } from '@/theme/tokens';
 
@@ -72,5 +72,24 @@ describe('WorkItemForm', () => {
     fireEvent.press(screen.getByTestId('form-submit'));
 
     expect(updateProps.onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  test('buildDeadlinePresets always returns three distinct future timestamps across day, late night, and weekends', () => {
+    const samples = [
+      new Date(2026, 11, 14, 10, 0, 0), // Mon 10:00
+      new Date(2026, 11, 14, 20, 0, 0), // Mon 20:00
+      new Date(2026, 11, 14, 23, 30, 0), // Mon 23:30
+      new Date(2026, 11, 12, 19, 0, 0), // Sat 19:00
+      new Date(2026, 11, 13, 19, 0, 0), // Sun 19:00
+    ];
+    for (const now of samples) {
+      const presets = buildDeadlinePresets(now);
+      expect(presets).toHaveLength(3);
+      const values = presets.map((p) => p.value);
+      expect(new Set(values).size).toBe(3);
+      for (const value of values) {
+        expect(new Date(value).getTime()).toBeGreaterThan(now.getTime());
+      }
+    }
   });
 });

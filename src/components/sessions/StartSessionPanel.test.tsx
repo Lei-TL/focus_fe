@@ -53,6 +53,7 @@ beforeEach(() => {
     state: { kind: 'idle' },
     isStarting: false,
     isEnding: false,
+    pauseState: { isPaused: false, pausedAtMs: null, accumulatedPausedMs: 0 },
     events: {
       sent: 0,
       pending: 0,
@@ -64,6 +65,8 @@ beforeEach(() => {
     },
     start: jest.fn(),
     end: jest.fn(),
+    pause: jest.fn(),
+    resumePause: jest.fn(),
     resume: jest.fn(),
     dismissResult: jest.fn(),
     recovery: { status: 'idle', message: null },

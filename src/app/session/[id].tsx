@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { Screen } from '@/components/layout/Screen';
+import { SessionScoring } from '@/components/sessions/SessionScoring';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { IconBadge } from '@/components/ui/IconBadge';
@@ -216,6 +217,8 @@ export default function SessionResultScreen() {
           </Text>
         </View>
       </Card>
+
+      <SessionScoring data={detail} active={isActive} />
 
       <Card>
         <View style={styles.sectionHeader}>

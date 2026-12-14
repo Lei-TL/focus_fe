@@ -28,7 +28,7 @@ export function Avatar({ name, size = 56, tone = 'soft' }: Props) {
   const palette =
     tone === 'surface'
       ? { background: colors.surface, color: colors.primaryDeep, border: 'rgba(255, 253, 248, 0.5)' }
-      : { background: colors.primarySoft, color: colors.primaryDeep, border: colors.surface };
+      : { background: colors.warmSoft, color: colors.warmText, border: colors.warmBorder };
 
   return (
     <View
@@ -58,12 +58,12 @@ export function Avatar({ name, size = 56, tone = 'soft' }: Props) {
 
 const styles = StyleSheet.create({
   avatar: {
-    borderWidth: 2,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   initials: {
-    fontFamily: fonts.extrabold,
-    letterSpacing: -0.4,
+    fontFamily: fonts.bold,
+    letterSpacing: -0.3,
   },
 });

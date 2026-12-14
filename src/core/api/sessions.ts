@@ -1,4 +1,5 @@
 import { apiClient } from '@/core/api/client';
+import type { components } from '@/core/api/generated/schema';
 import { request } from '@/core/api/request';
 import type {
   CurrentSession,
@@ -67,7 +68,7 @@ export async function recordSessionEvents(
   const body: RecordSessionEventsRequest = { events };
   return request('post', '/sessions/{id}/events', {
     pathParams: { id },
-    body,
+    body: body as unknown as components['schemas']['RecordSessionEventsRequest'],
     signal,
   });
 }

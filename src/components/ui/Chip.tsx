@@ -34,20 +34,20 @@ export function Chip({
       style={[
         styles.chip,
         {
-          backgroundColor: selected ? colors.action : colors.surface,
-          borderColor: selected ? colors.action : colors.border,
+          backgroundColor: selected ? colors.primarySoft : colors.surface,
+          borderColor: selected ? colors.primary : colors.border,
         },
         disabled ? styles.disabled : null,
       ]}
     >
       {icon ? (
         <Ionicons
-          color={selected ? colors.white : colors.primary}
+          color={selected ? colors.primaryDeep : colors.muted}
           name={icon}
           size={14}
         />
       ) : null}
-      <Text style={[styles.label, { color: selected ? colors.white : colors.text }]}>
+      <Text style={[styles.label, { color: selected ? colors.primaryDeep : colors.text }]}>
         {label}
       </Text>
     </PressableScale>

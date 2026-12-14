@@ -19,8 +19,8 @@ let appStateListener: ((state: AppStateStatus) => void) | null = null;
 let removeListener: jest.Mock;
 const renderProbe = jest.fn();
 
-function Probe({ sessionId }: { sessionId: string | null }) {
-  const stream = useSessionEvents(sessionId);
+function Probe({ sessionId, isPaused = false }: { sessionId: string | null; isPaused?: boolean }) {
+  const stream = useSessionEvents(sessionId, isPaused);
 
   useEffect(() => {
     captured = stream.evidence;
@@ -203,5 +203,27 @@ describe('useSessionEvents', () => {
     expect(recordMock).toHaveBeenCalledTimes(1);
     expect(renderProbe).toHaveBeenCalledTimes(rendersBeforeUnmount);
     expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  test('keeps heartbeats paused when returning from background while isPaused is true', async () => {
+    render(<Probe isPaused sessionId="s1" />);
+
+    await advance(60_000);
+    expect(recordMock).not.toHaveBeenCalled();
+
+    await act(async () => {
+      appStateListener?.('background');
+    });
+    await advance(1_000);
+    expect(typesOfCall(0)).toEqual(['Background']);
+
+    await act(async () => {
+      appStateListener?.('active');
+    });
+    await advance(1_000);
+    expect(typesOfCall(1)).toEqual(['Foreground']);
+
+    await advance(60_000);
+    expect(recordMock).toHaveBeenCalledTimes(2);
   });
 });

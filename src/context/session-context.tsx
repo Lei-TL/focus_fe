@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { PropsWithChildren } from 'react';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
@@ -6,6 +7,7 @@ import type {
   CurrentSession,
   EndSessionReason,
   SessionRead,
+  SessionScoringData,
   SessionStatus,
 } from '@/core/api/types';
 import { useAuth } from '@/context/auth-context';
@@ -30,7 +32,10 @@ import {
   getFocusSession,
   startFocusSession,
 } from '@/services/session-service';
-import { estimateClockOffset } from '@/services/session-time';
+import {
+  estimateClockOffset,
+  MAX_SESSION_PAUSE_SECONDS,
+} from '@/services/session-time';
 import { getWorkItemDetail } from '@/services/work-items-service';
 
 // After sign-in and on every tab focus the provider asks for the running
@@ -56,7 +61,7 @@ export type ActiveFocusSession = {
   clockOffsetMs: number;
 };
 
-export type FocusSessionResult = {
+export type FocusSessionResult = SessionScoringData & {
   sessionId: string;
   workItemId: string;
   workItemTitle: string;
@@ -90,10 +95,63 @@ export type StartSessionInput = {
   plannedSeconds: number;
 };
 
+export type SessionPauseState = {
+  isPaused: boolean;
+  pausedAtMs: number | null;
+  accumulatedPausedMs: number;
+};
+
+const EMPTY_PAUSE_STATE: SessionPauseState = {
+  isPaused: false,
+  pausedAtMs: null,
+  accumulatedPausedMs: 0,
+};
+
+function pauseStorageKey(sessionId: string): string {
+  return `focus.session.pause.v1:${sessionId}`;
+}
+
+async function saveStoredPauseState(sessionId: string, state: SessionPauseState): Promise<void> {
+  try {
+    await AsyncStorage.setItem(pauseStorageKey(sessionId), JSON.stringify(state));
+  } catch {
+    // Best-effort persistence across reloads.
+  }
+}
+
+async function clearStoredPauseState(sessionId: string): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(pauseStorageKey(sessionId));
+  } catch {
+    // Best-effort cleanup.
+  }
+}
+
+async function readStoredPauseState(sessionId: string): Promise<SessionPauseState | null> {
+  try {
+    const raw = await AsyncStorage.getItem(pauseStorageKey(sessionId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SessionPauseState>;
+    const isPaused = Boolean(parsed.isPaused);
+    const pausedAtMs =
+      typeof parsed.pausedAtMs === 'number' && Number.isFinite(parsed.pausedAtMs)
+        ? parsed.pausedAtMs
+        : null;
+    const accumulatedPausedMs =
+      typeof parsed.accumulatedPausedMs === 'number' && Number.isFinite(parsed.accumulatedPausedMs)
+        ? Math.max(0, parsed.accumulatedPausedMs)
+        : 0;
+    return { isPaused, pausedAtMs, accumulatedPausedMs };
+  } catch {
+    return null;
+  }
+}
+
 export type SessionContextValue = {
   state: SessionState;
   isStarting: boolean;
   isEnding: boolean;
+  pauseState: SessionPauseState;
   // Heartbeat/AppState evidence for the active (or last) session.
   events: SessionEventsEvidence;
   recovery: SessionRecovery;
@@ -107,6 +165,8 @@ export type SessionContextValue = {
   latestSessionByWorkItem: Record<string, string>;
   start: (input: StartSessionInput) => Promise<void>;
   end: (reason: EndSessionReason) => Promise<void>;
+  pause: () => void;
+  resumePause: () => void;
   resume: (sessionId: string, workItemTitle?: string) => Promise<void>;
   checkCurrent: (options?: { force?: boolean }) => Promise<void>;
   dismissResult: () => void;
@@ -165,6 +225,12 @@ function resultFromDetail(
     grossSeconds: detail.grossSeconds ?? 0,
     serverStartTime: detail.serverStartTime,
     serverEndTime: detail.serverEndTime,
+    effectiveSeconds: detail.effectiveSeconds,
+    qualityScore: detail.qualityScore,
+    growthDelta: detail.growthDelta,
+    creditedSeconds: detail.creditedSeconds,
+    scoringStatus: detail.scoringStatus,
+    scoringFlags: detail.scoringFlags,
   };
 }
 
@@ -222,6 +288,13 @@ function SessionStateProvider({
   const [state, setState] = useState<SessionState>({ kind: 'idle' });
   const [isStarting, setIsStarting] = useState(false);
   const [isEnding, setIsEnding] = useState(false);
+  const [pauseState, setPauseState] = useState<SessionPauseState>(EMPTY_PAUSE_STATE);
+  const pauseStateRef = useRef<SessionPauseState>(EMPTY_PAUSE_STATE);
+  const pauseDirtyRef = useRef(false);
+  const commitPauseState = useCallback((next: SessionPauseState) => {
+    pauseStateRef.current = next;
+    setPauseState(next);
+  }, []);
   const [recovery, setRecovery] = useState<SessionRecovery>(() =>
     signedIn ? PENDING_RECOVERY : IDLE_RECOVERY
   );
@@ -242,10 +315,22 @@ function SessionStateProvider({
   // at the moment it is requested. Without this the ref would lag behind by a
   // render and a restore response could overwrite a session the user just
   // started (the render/effect that syncs the ref has not happened yet).
-  const commitState = useCallback((next: SessionState) => {
-    stateRef.current = next;
-    setState(next);
-  }, []);
+  const commitState = useCallback(
+    (next: SessionState) => {
+      const prevId = stateRef.current.kind === 'active' ? stateRef.current.session.sessionId : null;
+      const nextId = next.kind === 'active' ? next.session.sessionId : null;
+      if (prevId && (next.kind !== 'active' || prevId !== nextId)) {
+        void clearStoredPauseState(prevId);
+      }
+      if (next.kind !== 'active' || prevId !== nextId) {
+        pauseDirtyRef.current = false;
+        commitPauseState(EMPTY_PAUSE_STATE);
+      }
+      stateRef.current = next;
+      setState(next);
+    },
+    [commitPauseState]
+  );
   const checkRef = useRef<Promise<void> | null>(null);
   const checkControllerRef = useRef<AbortController | null>(null);
   const lastCheckRef = useRef(0);
@@ -257,7 +342,8 @@ function SessionStateProvider({
   const alertScheduledRef = useRef<string | null>(null);
 
   const activeSessionId = state.kind === 'active' ? state.session.sessionId : null;
-  const { evidence: events, flushBeforeEnd } = useSessionEvents(activeSessionId);
+  const { evidence: events, flushBeforeEnd, recordPause, recordResume } =
+    useSessionEvents(activeSessionId, pauseState.isPaused);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -354,6 +440,12 @@ function SessionStateProvider({
             grossSeconds: ended.grossSeconds,
             serverStartTime: ended.serverStartTime,
             serverEndTime: ended.serverEndTime,
+            effectiveSeconds: ended.effectiveSeconds,
+            qualityScore: ended.qualityScore,
+            growthDelta: ended.growthDelta,
+            creditedSeconds: ended.creditedSeconds,
+            scoringStatus: ended.scoringStatus,
+            scoringFlags: ended.scoringFlags,
           },
         });
         rememberSession(ended.sessionId, ended.workItemId);
@@ -690,7 +782,7 @@ function SessionStateProvider({
   // clock offset, and a key built from the offset-corrected instant would shift
   // by that sample and cancel+reschedule the same alert on each check.
   useEffect(() => {
-    if (state.kind !== 'active') {
+    if (state.kind !== 'active' || pauseState.isPaused) {
       if (alertScheduledRef.current !== null) {
         alertScheduledRef.current = null;
         void cancelSessionEndAlert();
@@ -702,7 +794,8 @@ function SessionStateProvider({
     if (Number.isNaN(startMs)) {
       return;
     }
-    const serverPlannedEndMs = startMs + session.plannedSeconds * 1000;
+    const serverPlannedEndMs =
+      startMs + session.plannedSeconds * 1000 + pauseState.accumulatedPausedMs;
     const alertKey = `${session.sessionId}:${serverPlannedEndMs}`;
     if (alertScheduledRef.current === alertKey) {
       return;
@@ -713,7 +806,119 @@ function SessionStateProvider({
       plannedEndMs: serverPlannedEndMs - session.clockOffsetMs,
       workItemTitle: session.workItemTitle,
     });
-  }, [state]);
+  }, [pauseState.accumulatedPausedMs, pauseState.isPaused, state]);
+
+  useEffect(() => {
+    if (!activeSessionId) return;
+    let cancelled = false;
+    void readStoredPauseState(activeSessionId).then((stored) => {
+      if (
+        cancelled ||
+        !stored ||
+        pauseDirtyRef.current ||
+        stateRef.current.kind !== 'active' ||
+        stateRef.current.session.sessionId !== activeSessionId
+      ) {
+        return;
+      }
+      const maxPauseMs = MAX_SESSION_PAUSE_SECONDS * 1000;
+      if (stored.isPaused && stored.pausedAtMs !== null) {
+        const totalPaused = stored.accumulatedPausedMs + Math.max(0, Date.now() - stored.pausedAtMs);
+        if (totalPaused >= maxPauseMs) {
+          const clamped: SessionPauseState = {
+            isPaused: false,
+            pausedAtMs: null,
+            accumulatedPausedMs: maxPauseMs,
+          };
+          commitPauseState(clamped);
+          void saveStoredPauseState(activeSessionId, clamped);
+          recordResume();
+          return;
+        }
+        commitPauseState(stored);
+      } else if (stored.accumulatedPausedMs > 0) {
+        commitPauseState({
+          isPaused: false,
+          pausedAtMs: null,
+          accumulatedPausedMs: Math.min(maxPauseMs, stored.accumulatedPausedMs),
+        });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSessionId, commitPauseState, recordResume]);
+
+  const pause = useCallback(() => {
+    if (stateRef.current.kind !== 'active') {
+      return;
+    }
+    const sessionId = stateRef.current.session.sessionId;
+    const current = pauseStateRef.current;
+    if (current.isPaused || current.accumulatedPausedMs >= MAX_SESSION_PAUSE_SECONDS * 1000) {
+      return;
+    }
+    pauseDirtyRef.current = true;
+    const next: SessionPauseState = {
+      ...current,
+      isPaused: true,
+      pausedAtMs: Date.now(),
+    };
+    commitPauseState(next);
+    void saveStoredPauseState(sessionId, next);
+    recordPause();
+  }, [commitPauseState, recordPause]);
+
+  const resumePause = useCallback(() => {
+    const current = pauseStateRef.current;
+    if (!current.isPaused || current.pausedAtMs === null) {
+      return;
+    }
+    pauseDirtyRef.current = true;
+    const elapsedPause = Math.max(0, Date.now() - current.pausedAtMs);
+    const nextAccumulated = Math.min(
+      MAX_SESSION_PAUSE_SECONDS * 1000,
+      current.accumulatedPausedMs + elapsedPause
+    );
+    const next: SessionPauseState = {
+      isPaused: false,
+      pausedAtMs: null,
+      accumulatedPausedMs: nextAccumulated,
+    };
+    commitPauseState(next);
+    if (stateRef.current.kind === 'active') {
+      void saveStoredPauseState(stateRef.current.session.sessionId, next);
+    }
+    recordResume();
+  }, [commitPauseState, recordResume]);
+
+  useEffect(() => {
+    if (state.kind !== 'active' || !pauseState.isPaused || pauseState.pausedAtMs === null) {
+      return;
+    }
+    const remainingMs = Math.max(
+      0,
+      MAX_SESSION_PAUSE_SECONDS * 1000 -
+        pauseState.accumulatedPausedMs -
+        Math.max(0, Date.now() - pauseState.pausedAtMs)
+    );
+    const timer = setTimeout(() => {
+      resumePause();
+    }, remainingMs);
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next !== 'active') return;
+      const cur = pauseStateRef.current;
+      if (!cur.isPaused || cur.pausedAtMs === null) return;
+      const elapsed = cur.accumulatedPausedMs + Math.max(0, Date.now() - cur.pausedAtMs);
+      if (elapsed >= MAX_SESSION_PAUSE_SECONDS * 1000) {
+        resumePause();
+      }
+    });
+    return () => {
+      clearTimeout(timer);
+      sub.remove();
+    };
+  }, [pauseState, resumePause, state.kind]);
 
   // Signing out (or switching accounts) tears this provider instance down; the
   // state-transition effect above cannot cover it, because the fresh instance
@@ -798,12 +1003,15 @@ function SessionStateProvider({
       state,
       isStarting,
       isEnding,
+      pauseState,
       events,
       recovery,
       checkedOnce,
       latestSessionByWorkItem,
       start,
       end,
+      pause,
+      resumePause,
       resume,
       checkCurrent,
       dismissResult,
@@ -812,12 +1020,15 @@ function SessionStateProvider({
       state,
       isStarting,
       isEnding,
+      pauseState,
       events,
       recovery,
       checkedOnce,
       latestSessionByWorkItem,
       start,
       end,
+      pause,
+      resumePause,
       resume,
       checkCurrent,
       dismissResult,
@@ -839,4 +1050,8 @@ export function useSession(): SessionContextValue {
     throw new Error('useSession must be used within a SessionProvider');
   }
   return value;
+}
+
+export function useOptionalSession(): SessionContextValue | null {
+  return useContext(SessionContext);
 }

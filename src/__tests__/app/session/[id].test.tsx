@@ -54,6 +54,20 @@ function sessionDetail(overrides: Partial<SessionRead> = {}): SessionRead {
     serverEndTime: '2026-10-20T01:03:05.000Z',
     plannedSeconds: 1800,
     grossSeconds: 185,
+    effectiveSeconds: 0,
+    qualityScore: 0,
+    growthDelta: 0,
+    creditedSeconds: null,
+    scoringStatus: 'NotScored',
+    scoringFlags: [],
+    scoringLocalDate: null,
+    treeStatus: 'unknown',
+    placement: 'unknown',
+    taskTypeAtScoring: null,
+    workItemTitleAtScoring: null,
+    projectNameAtScoring: null,
+    dailyCapApplied: null,
+    notes: { version: 0, contextVersion: 0, quickNote: null, done: null, nextAction: null },
     ...overrides,
   };
 }
@@ -65,6 +79,39 @@ beforeEach(() => {
 });
 
 describe('SessionResultScreen', () => {
+  test('shows saved scoring values and explains evidence flags without inventing a credit reason', async () => {
+    detailMock.mockResolvedValue(sessionDetail({
+      scoringStatus: 'Scored', effectiveSeconds: 125, qualityScore: 0.82,
+      growthDelta: 0, creditedSeconds: 0,
+      scoringFlags: ['IncompleteHeartbeat', 'SuspiciousTimestamp'],
+    }));
+    render(<SessionResultScreen />);
+    expect(await screen.findByTestId('scoring-effective')).toHaveTextContent('02:05');
+    expect(screen.getByTestId('scoring-quality')).toHaveTextContent('82%');
+    expect(screen.getByTestId('scoring-credited')).toHaveTextContent('00:00');
+    expect(screen.getByTestId('scoring-note')).toHaveTextContent(/chưa đầy đủ hoặc chưa chính xác/);
+    expect(screen.queryByText(/trần ngày/)).toBeNull();
+  });
+
+  test('distinguishes an unscored legacy session from a scored zero', async () => {
+    detailMock.mockResolvedValue(sessionDetail({
+      scoringStatus: 'NotScored', effectiveSeconds: 0, qualityScore: 0,
+      growthDelta: 0, creditedSeconds: null, scoringFlags: [],
+    }));
+    render(<SessionResultScreen />);
+    expect(await screen.findByTestId('scoring-unavailable')).toHaveTextContent(/Chưa có dữ liệu/);
+    expect(screen.queryByTestId('scoring-quality')).toBeNull();
+  });
+
+  test('shows an actual scored zero without treating it as unavailable', async () => {
+    detailMock.mockResolvedValue(sessionDetail({ scoringStatus: 'Scored', creditedSeconds: 0,
+      scoringFlags: ['MissingHeartbeat'] }));
+    render(<SessionResultScreen />);
+    expect(await screen.findByTestId('scoring-quality')).toHaveTextContent('0%');
+    expect(screen.getByTestId('scoring-note')).toHaveTextContent(/chưa đầy đủ hoặc chưa chính xác/);
+    expect(screen.queryByTestId('scoring-unavailable')).toBeNull();
+  });
+
   test('shows a stored completed session in the profile time zone', async () => {
     detailMock.mockResolvedValue(sessionDetail());
 
@@ -122,6 +169,7 @@ describe('SessionResultScreen', () => {
     expect(screen.getByTestId('session-detail-gross')).toHaveTextContent(/Đang chạy/);
     expect(screen.getByTestId('session-detail-end')).toHaveTextContent('Chưa kết thúc');
     expect(screen.getByTestId('session-detail-active-note')).toBeTruthy();
+    expect(screen.queryByTestId('scoring-quality')).toBeNull();
 
     fireEvent.press(screen.getByTestId('session-detail-open-focus'));
     expect(mockPush).toHaveBeenCalledWith('/focus');

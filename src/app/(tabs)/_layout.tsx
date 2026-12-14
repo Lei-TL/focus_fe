@@ -18,26 +18,28 @@ type TabIconProps = {
   filled: IoniconName;
 };
 
-function TabIcon({ focused, color, outline, filled }: TabIconProps) {
+function TabIcon({ focused, color, outline, filled, lampBg }: TabIconProps & { lampBg: string }) {
   return (
-    <View style={styles.iconWrap}>
+    <View style={[styles.iconWrap, { backgroundColor: focused ? lampBg : 'transparent' }]}>
       <Ionicons
         color={color as string}
         name={focused ? filled : outline}
-        size={23}
+        size={21}
       />
     </View>
   );
 }
 
 function SessionTabs(props: BottomTabBarProps) {
-  const { state } = useSession();
+  const { state, pauseState } = useSession();
   const focusedTab = props.state.routes[props.state.index].name;
   if (state.kind === 'active' && focusedTab === 'focus') return null;
 
   return (
     <>
-      {state.kind === 'active' ? <RunningSessionBar session={state.session} /> : null}
+      {state.kind === 'active' ? (
+        <RunningSessionBar pauseState={pauseState} session={state.session} />
+      ) : null}
       <BottomTabBar {...props} />
     </>
   );
@@ -53,16 +55,16 @@ export default function TabLayout() {
       tabBar={props => <SessionTabs {...props} />}
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.primary,
+        tabBarActiveTintColor: colors.warmText,
         tabBarInactiveTintColor: colors.muted,
         tabBarHideOnKeyboard: true,
         tabBarStyle: {
-          height: 62 + insets.bottom,
-          paddingTop: 6,
+          height: 66 + insets.bottom,
+          paddingTop: 8,
           paddingBottom: insets.bottom,
           backgroundColor: colors.background,
-          borderTopWidth: 1,
-          borderTopColor: colors.border,
+          borderTopWidth: StyleSheet.hairlineWidth,
+          borderTopColor: colors.hairline,
         },
         tabBarLabelStyle: narrow ? styles.compactLabel : styles.label,
       }}
@@ -70,12 +72,13 @@ export default function TabLayout() {
       <Tabs.Screen
         name="tasks"
         options={{
-          title: 'Workspace',
+          title: 'Công việc',
           tabBarIcon: ({ focused, color }) => (
             <TabIcon
               color={color}
               filled="layers"
               focused={focused}
+              lampBg={colors.warmSoft}
               outline="layers-outline"
             />
           ),
@@ -86,7 +89,7 @@ export default function TabLayout() {
         options={{
           title: 'Tập trung',
           tabBarIcon: ({ focused, color }) => (
-            <TabIcon color={color} filled="timer" focused={focused} outline="timer-outline" />
+            <TabIcon color={color} filled="timer" focused={focused} lampBg={colors.warmSoft} outline="timer-outline" />
           ),
         }}
       />
@@ -95,7 +98,7 @@ export default function TabLayout() {
         options={{
           title: 'Vườn',
           tabBarIcon: ({ focused, color }) => (
-            <TabIcon color={color} filled="leaf" focused={focused} outline="leaf-outline" />
+            <TabIcon color={color} filled="leaf" focused={focused} lampBg={colors.warmSoft} outline="leaf-outline" />
           ),
         }}
       />
@@ -104,7 +107,7 @@ export default function TabLayout() {
         options={{
           title: 'Thống kê',
           tabBarIcon: ({ focused, color }) => (
-            <TabIcon color={color} filled="stats-chart" focused={focused} outline="stats-chart-outline" />
+            <TabIcon color={color} filled="stats-chart" focused={focused} lampBg={colors.warmSoft} outline="stats-chart-outline" />
           ),
         }}
       />
@@ -114,22 +117,23 @@ export default function TabLayout() {
 
 const styles = StyleSheet.create({
   iconWrap: {
-    width: 42,
-    height: 28,
+    width: 52,
+    height: 32,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
   },
   label: {
-    fontFamily: fonts.semibold,
-    fontSize: 12,
-    lineHeight: 16,
+    fontFamily: fonts.medium,
+    fontSize: 11,
+    lineHeight: 15,
     letterSpacing: 0.1,
     marginTop: 2,
   },
   compactLabel: {
-    fontFamily: fonts.semibold,
-    fontSize: 11,
-    lineHeight: 15,
+    fontFamily: fonts.medium,
+    fontSize: 10.5,
+    lineHeight: 14,
     letterSpacing: -0.2,
     marginTop: 2,
   },

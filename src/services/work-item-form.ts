@@ -1,3 +1,5 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
 import type {
   CreateWorkItemRequest,
   WorkItemComplexity,
@@ -220,4 +222,100 @@ export function validateWorkItemForm(
     },
     errors,
   };
+}
+
+const LAST_WORK_ITEM_DEFAULTS_KEY = 'focus.workItem.lastDefaults.v1';
+
+export type LastWorkItemDefaults = {
+  type: WorkItemType;
+  complexity: WorkItemComplexity;
+};
+
+export async function readLastWorkItemDefaults(): Promise<LastWorkItemDefaults> {
+  try {
+    const raw = await AsyncStorage.getItem(LAST_WORK_ITEM_DEFAULTS_KEY);
+    if (!raw) return { type: 'Coding', complexity: 'M' };
+    const parsed = JSON.parse(raw) as { type?: string; complexity?: string };
+    return {
+      type: typeof parsed.type === 'string' && isWorkItemType(parsed.type) ? parsed.type : 'Coding',
+      complexity:
+        typeof parsed.complexity === 'string' && isWorkItemComplexity(parsed.complexity)
+          ? parsed.complexity
+          : 'M',
+    };
+  } catch {
+    return { type: 'Coding', complexity: 'M' };
+  }
+}
+
+export type DeadlinePreset = {
+  id: 'today' | 'tomorrow' | 'weekend';
+  label: string;
+  value: string;
+};
+
+function formatLocalDateTimeInput(date: Date): string {
+  return (
+    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
+    `T${pad(date.getHours())}:${pad(date.getMinutes())}`
+  );
+}
+
+export function buildDeadlinePresets(now = new Date()): DeadlinePreset[] {
+  const hour = now.getHours();
+  const slot1Date = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 18, 0, 0, 0);
+  let slot1Label = 'Hôm nay 18:00';
+  if (hour >= 23) {
+    slot1Date.setDate(slot1Date.getDate() + 1);
+    slot1Date.setHours(9, 0, 0, 0);
+    slot1Label = 'Sáng mai 09:00';
+  } else if (hour >= 18) {
+    slot1Date.setHours(23, 0, 0, 0);
+    slot1Label = 'Tối nay 23:00';
+  }
+  const slot1Value = formatLocalDateTimeInput(slot1Date);
+
+  const slot2Date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 18, 0, 0, 0);
+  const slot2Value = formatLocalDateTimeInput(slot2Date);
+
+  // Pick the upcoming Sunday 18:00 if strictly in the future and distinct from slots 1 & 2;
+  // otherwise move to next Saturday 18:00.
+  const day = now.getDay();
+  const daysToSunday = day === 0 ? 0 : 7 - day;
+  const sunday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysToSunday, 18, 0, 0, 0);
+  let weekendDate = sunday;
+  let weekendValue = formatLocalDateTimeInput(weekendDate);
+  if (sunday.getTime() <= now.getTime() || weekendValue === slot1Value || weekendValue === slot2Value) {
+    const daysToNextSaturday = day === 6 ? 7 : (6 - day + 7) % 7;
+    weekendDate = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() + daysToNextSaturday,
+      18,
+      0,
+      0,
+      0
+    );
+    weekendValue = formatLocalDateTimeInput(weekendDate);
+  }
+
+  return [
+    { id: 'today', label: slot1Label, value: slot1Value },
+    { id: 'tomorrow', label: 'Ngày mai 18:00', value: slot2Value },
+    { id: 'weekend', label: 'Cuối tuần', value: weekendValue },
+  ];
+}
+
+export async function saveLastWorkItemDefaults(
+  type: WorkItemType,
+  complexity: WorkItemComplexity
+): Promise<void> {
+  try {
+    await AsyncStorage.setItem(
+      LAST_WORK_ITEM_DEFAULTS_KEY,
+      JSON.stringify({ type, complexity })
+    );
+  } catch {
+    // Preference persistence is best-effort.
+  }
 }

@@ -1,0 +1,667 @@
+{
+  "month": "2026-10",
+  "asOfDate": "2026-10-31",
+  "seed": "8461420581926378088",
+  "rulesVersion": 1,
+  "revision": "99",
+  "partial": false,
+  "unknownMonthCount": 0,
+  "totalCredit": 34200,
+  "creditOverflow": false,
+  "streak": 20,
+  "streakIncomplete": false,
+  "items": [
+    {
+      "id": "01a21e8c-0ff9-7ef8-8258-1e4887c6a5f0",
+      "title": "Thiết kế khu vườn xanh",
+      "sessions": [
+        {
+          "id": "82868231-0f52-41e6-93fd-089092536509",
+          "localDate": "2026-10-06",
+          "status": "valid",
+          "placement": "branch",
+          "qualityScore": 0.72,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1260,
+          "creditedSeconds": 1260,
+          "growthDelta": 700,
+          "taskType": "Design",
+          "flags": [],
+          "workItemTitleAtScoring": "Thiết kế khu vườn xanh"
+        },
+        {
+          "id": "f0eea88b-2cee-422a-a26d-f21eca98e0e8",
+          "localDate": "2026-10-09",
+          "status": "valid",
+          "placement": "branch",
+          "qualityScore": 0.77,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1320,
+          "creditedSeconds": 1320,
+          "growthDelta": 800,
+          "taskType": "Design",
+          "flags": [],
+          "workItemTitleAtScoring": "Thiết kế khu vườn xanh"
+        },
+        {
+          "id": "381a2bf9-93c8-420a-8363-5864b7b6e3bf",
+          "localDate": "2026-10-12",
+          "status": "valid",
+          "placement": "branch",
+          "qualityScore": 0.82,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1380,
+          "creditedSeconds": 1380,
+          "growthDelta": 900,
+          "taskType": "Design",
+          "flags": [],
+          "workItemTitleAtScoring": "Thiết kế khu vườn xanh"
+        },
+        {
+          "id": "4757e74b-0635-4ef7-b5f6-347a3277c01e",
+          "localDate": "2026-10-15",
+          "status": "valid",
+          "placement": "branch",
+          "qualityScore": 0.87,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1440,
+          "creditedSeconds": 1440,
+          "growthDelta": 1000,
+          "taskType": "Design",
+          "flags": [],
+          "workItemTitleAtScoring": "Thiết kế khu vườn xanh"
+        },
+        {
+          "id": "b2e14fc2-d1ae-4c13-9fd3-f3ebb863dd14",
+          "localDate": "2026-10-18",
+          "status": "valid",
+          "placement": "branch",
+          "qualityScore": 0.92,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1500,
+          "creditedSeconds": 1500,
+          "growthDelta": 1100,
+          "taskType": "Design",
+          "flags": [],
+          "workItemTitleAtScoring": "Thiết kế khu vườn xanh"
+        },
+        {
+          "id": "886657d5-7641-453f-9751-72caf81d3ea6",
+          "localDate": "2026-10-21",
+          "status": "valid",
+          "placement": "branch",
+          "qualityScore": 0.97,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1560,
+          "creditedSeconds": 1560,
+          "growthDelta": 1200,
+          "taskType": "Design",
+          "flags": [],
+          "workItemTitleAtScoring": "Thiết kế khu vườn xanh"
+        }
+      ]
+    },
+    {
+      "id": "01a21e8c-100c-75c5-8928-b8215accc5bc",
+      "title": "Kiểm thử hành trình tập trung",
+      "sessions": [
+        {
+          "id": "6f41ba83-39c1-424e-8af1-76aaaaa7afe9",
+          "localDate": "2026-10-08",
+          "status": "valid",
+          "placement": "branch",
+          "qualityScore": 0.72,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1260,
+          "creditedSeconds": 1260,
+          "growthDelta": 700,
+          "taskType": "Testing",
+          "flags": [],
+          "workItemTitleAtScoring": "Kiểm thử hành trình tập trung"
+        },
+        {
+          "id": "272fc0e0-4a87-406f-bf12-9f1c15915969",
+          "localDate": "2026-10-11",
+          "status": "valid",
+          "placement": "branch",
+          "qualityScore": 0.77,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1320,
+          "creditedSeconds": 1320,
+          "growthDelta": 800,
+          "taskType": "Testing",
+          "flags": [],
+          "workItemTitleAtScoring": "Kiểm thử hành trình tập trung"
+        },
+        {
+          "id": "80618325-915c-4b4a-889b-d67c12ac6d1a",
+          "localDate": "2026-10-14",
+          "status": "valid",
+          "placement": "branch",
+          "qualityScore": 0.82,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1380,
+          "creditedSeconds": 1380,
+          "growthDelta": 900,
+          "taskType": "Testing",
+          "flags": [],
+          "workItemTitleAtScoring": "Kiểm thử hành trình tập trung"
+        },
+        {
+          "id": "b88b9d66-aade-4bd1-a685-c153c908c086",
+          "localDate": "2026-10-17",
+          "status": "valid",
+          "placement": "branch",
+          "qualityScore": 0.87,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1440,
+          "creditedSeconds": 1440,
+          "growthDelta": 1000,
+          "taskType": "Testing",
+          "flags": [],
+          "workItemTitleAtScoring": "Kiểm thử hành trình tập trung"
+        },
+        {
+          "id": "30218478-d787-4f08-b55a-7f8571ddeb4f",
+          "localDate": "2026-10-20",
+          "status": "valid",
+          "placement": "branch",
+          "qualityScore": 0.92,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1500,
+          "creditedSeconds": 1500,
+          "growthDelta": 1100,
+          "taskType": "Testing",
+          "flags": [],
+          "workItemTitleAtScoring": "Kiểm thử hành trình tập trung"
+        },
+        {
+          "id": "6237e1a0-5325-4545-8e9f-03b50ab4f0ac",
+          "localDate": "2026-10-23",
+          "status": "valid",
+          "placement": "branch",
+          "qualityScore": 0.97,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1560,
+          "creditedSeconds": 1560,
+          "growthDelta": 1200,
+          "taskType": "Testing",
+          "flags": [],
+          "workItemTitleAtScoring": "Kiểm thử hành trình tập trung"
+        }
+      ]
+    },
+    {
+      "id": "01a21e8c-1013-7db6-b82f-883a2e2a8ec8",
+      "title": "Viết nhật ký dự án",
+      "sessions": [
+        {
+          "id": "133ad47a-5d67-44ea-9975-fa843fe2eae4",
+          "localDate": "2026-10-10",
+          "status": "valid",
+          "placement": "branch",
+          "qualityScore": 0.72,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1260,
+          "creditedSeconds": 1260,
+          "growthDelta": 700,
+          "taskType": "Documentation",
+          "flags": [],
+          "workItemTitleAtScoring": "Viết nhật ký dự án"
+        },
+        {
+          "id": "46547656-1373-48a5-9ff9-cfab8dbace1e",
+          "localDate": "2026-10-13",
+          "status": "valid",
+          "placement": "branch",
+          "qualityScore": 0.77,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1320,
+          "creditedSeconds": 1320,
+          "growthDelta": 800,
+          "taskType": "Documentation",
+          "flags": [],
+          "workItemTitleAtScoring": "Viết nhật ký dự án"
+        },
+        {
+          "id": "ddcf4ed2-8316-4d6d-81fc-5149266bbb96",
+          "localDate": "2026-10-16",
+          "status": "valid",
+          "placement": "branch",
+          "qualityScore": 0.82,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1380,
+          "creditedSeconds": 1380,
+          "growthDelta": 900,
+          "taskType": "Documentation",
+          "flags": [],
+          "workItemTitleAtScoring": "Viết nhật ký dự án"
+        },
+        {
+          "id": "e0b8dd44-bbec-46ef-b901-7b40847615bb",
+          "localDate": "2026-10-19",
+          "status": "valid",
+          "placement": "branch",
+          "qualityScore": 0.87,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1440,
+          "creditedSeconds": 1440,
+          "growthDelta": 1000,
+          "taskType": "Documentation",
+          "flags": [],
+          "workItemTitleAtScoring": "Viết nhật ký dự án"
+        },
+        {
+          "id": "dcd339fe-6471-4b2c-8f64-b9ca867193ff",
+          "localDate": "2026-10-22",
+          "status": "valid",
+          "placement": "branch",
+          "qualityScore": 0.92,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1500,
+          "creditedSeconds": 1500,
+          "growthDelta": 1100,
+          "taskType": "Documentation",
+          "flags": [],
+          "workItemTitleAtScoring": "Viết nhật ký dự án"
+        },
+        {
+          "id": "3a60176a-0bad-45e5-b6d3-26f83f338d02",
+          "localDate": "2026-10-25",
+          "status": "valid",
+          "placement": "branch",
+          "qualityScore": 0.97,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1560,
+          "creditedSeconds": 1560,
+          "growthDelta": 1200,
+          "taskType": "Documentation",
+          "flags": [],
+          "workItemTitleAtScoring": "Viết nhật ký dự án"
+        }
+      ]
+    },
+    {
+      "id": "01a21e8c-101d-7fa5-b0f1-996b7454c277",
+      "title": "Tìm hiểu thuật toán L-System",
+      "sessions": [
+        {
+          "id": "a07e12e1-091c-4ad7-a428-8d736177e272",
+          "localDate": "2026-10-12",
+          "status": "valid",
+          "placement": "branch",
+          "qualityScore": 0.72,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1260,
+          "creditedSeconds": 1260,
+          "growthDelta": 700,
+          "taskType": "Learning",
+          "flags": [],
+          "workItemTitleAtScoring": "Tìm hiểu thuật toán L-System"
+        },
+        {
+          "id": "cefa12d7-75a2-4294-853b-e0ba4edcfffc",
+          "localDate": "2026-10-15",
+          "status": "valid",
+          "placement": "branch",
+          "qualityScore": 0.77,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1320,
+          "creditedSeconds": 1320,
+          "growthDelta": 800,
+          "taskType": "Learning",
+          "flags": [],
+          "workItemTitleAtScoring": "Tìm hiểu thuật toán L-System"
+        },
+        {
+          "id": "c3c0d5db-f21f-4b39-aaec-52a03fe7ef1a",
+          "localDate": "2026-10-18",
+          "status": "valid",
+          "placement": "branch",
+          "qualityScore": 0.82,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1380,
+          "creditedSeconds": 1380,
+          "growthDelta": 900,
+          "taskType": "Learning",
+          "flags": [],
+          "workItemTitleAtScoring": "Tìm hiểu thuật toán L-System"
+        },
+        {
+          "id": "0f9665f1-5c37-4ac1-970d-1928f54f329d",
+          "localDate": "2026-10-21",
+          "status": "valid",
+          "placement": "branch",
+          "qualityScore": 0.87,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1440,
+          "creditedSeconds": 1440,
+          "growthDelta": 1000,
+          "taskType": "Learning",
+          "flags": [],
+          "workItemTitleAtScoring": "Tìm hiểu thuật toán L-System"
+        },
+        {
+          "id": "2987bcf5-eb5f-454b-9afc-88f1a484f204",
+          "localDate": "2026-10-24",
+          "status": "valid",
+          "placement": "branch",
+          "qualityScore": 0.92,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1500,
+          "creditedSeconds": 1500,
+          "growthDelta": 1100,
+          "taskType": "Learning",
+          "flags": [],
+          "workItemTitleAtScoring": "Tìm hiểu thuật toán L-System"
+        },
+        {
+          "id": "60265271-ea62-42ad-ad52-5da839cb3780",
+          "localDate": "2026-10-27",
+          "status": "valid",
+          "placement": "branch",
+          "qualityScore": 0.97,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1560,
+          "creditedSeconds": 1560,
+          "growthDelta": 1200,
+          "taskType": "Learning",
+          "flags": [],
+          "workItemTitleAtScoring": "Tìm hiểu thuật toán L-System"
+        }
+      ]
+    },
+    {
+      "id": "01a21e8c-1027-7c13-8e98-6d4159fcc114",
+      "title": "Phân tích thói quen tập trung",
+      "sessions": [
+        {
+          "id": "cf77f1a3-538f-43c1-8ba3-81848c8e5674",
+          "localDate": "2026-10-02",
+          "status": "valid",
+          "placement": "pending",
+          "qualityScore": 0.97,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1560,
+          "creditedSeconds": 1560,
+          "growthDelta": 1200,
+          "taskType": "Analysis",
+          "flags": [],
+          "workItemTitleAtScoring": "Phân tích thói quen tập trung"
+        },
+        {
+          "id": "1b4a7a55-4aef-424e-ad58-5b2dbbae52f8",
+          "localDate": "2026-10-14",
+          "status": "valid",
+          "placement": "pending",
+          "qualityScore": 0.72,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1260,
+          "creditedSeconds": 1260,
+          "growthDelta": 700,
+          "taskType": "Analysis",
+          "flags": [],
+          "workItemTitleAtScoring": "Phân tích thói quen tập trung"
+        },
+        {
+          "id": "b37d222a-13a1-4f50-855b-8f4efd1b1afe",
+          "localDate": "2026-10-17",
+          "status": "valid",
+          "placement": "pending",
+          "qualityScore": 0.77,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1320,
+          "creditedSeconds": 1320,
+          "growthDelta": 800,
+          "taskType": "Analysis",
+          "flags": [],
+          "workItemTitleAtScoring": "Phân tích thói quen tập trung"
+        },
+        {
+          "id": "9fb02fc6-4b95-4b97-af7c-957f94cb8c63",
+          "localDate": "2026-10-20",
+          "status": "valid",
+          "placement": "pending",
+          "qualityScore": 0.82,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1380,
+          "creditedSeconds": 1380,
+          "growthDelta": 900,
+          "taskType": "Analysis",
+          "flags": [],
+          "workItemTitleAtScoring": "Phân tích thói quen tập trung"
+        },
+        {
+          "id": "b4629af3-6cd1-4c61-8600-0fd715d08e4b",
+          "localDate": "2026-10-21",
+          "status": "cancelled",
+          "placement": "pending",
+          "qualityScore": 0,
+          "grossSeconds": 180,
+          "effectiveSeconds": 0,
+          "creditedSeconds": 0,
+          "growthDelta": 0,
+          "taskType": "Analysis",
+          "flags": [],
+          "workItemTitleAtScoring": "Phân tích thói quen tập trung"
+        },
+        {
+          "id": "649fbc9f-e154-48f1-9fb6-ef3d27a677f7",
+          "localDate": "2026-10-22",
+          "status": "invalid",
+          "placement": "pending",
+          "qualityScore": 0,
+          "grossSeconds": 180,
+          "effectiveSeconds": 0,
+          "creditedSeconds": 0,
+          "growthDelta": 0,
+          "taskType": "Analysis",
+          "flags": [],
+          "workItemTitleAtScoring": "Phân tích thói quen tập trung"
+        },
+        {
+          "id": "e0933cce-6366-4f86-a7ab-d86becdf2338",
+          "localDate": "2026-10-23",
+          "status": "valid",
+          "placement": "pending",
+          "qualityScore": 0.87,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1440,
+          "creditedSeconds": 1440,
+          "growthDelta": 1000,
+          "taskType": "Analysis",
+          "flags": [],
+          "workItemTitleAtScoring": "Phân tích thói quen tập trung"
+        },
+        {
+          "id": "62ef907f-71a6-44a6-ba98-baba3de4a40e",
+          "localDate": "2026-10-26",
+          "status": "valid",
+          "placement": "pending",
+          "qualityScore": 0.92,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1500,
+          "creditedSeconds": 1500,
+          "growthDelta": 1100,
+          "taskType": "Analysis",
+          "flags": [],
+          "workItemTitleAtScoring": "Phân tích thói quen tập trung"
+        }
+      ]
+    },
+    {
+      "id": "01a21e8c-1030-78e7-9661-ddc11333b298",
+      "title": "Chăm chút trải nghiệm nhỏ",
+      "sessions": [
+        {
+          "id": "80dd383d-2b70-4260-9d7f-2ad8ad4fd6e8",
+          "localDate": "2026-10-01",
+          "status": "valid",
+          "placement": "pending",
+          "qualityScore": 0.92,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1500,
+          "creditedSeconds": 1500,
+          "growthDelta": 1100,
+          "taskType": "Refactor",
+          "flags": [],
+          "workItemTitleAtScoring": "Chăm chút trải nghiệm nhỏ"
+        },
+        {
+          "id": "7e2744d6-7189-4982-ae8c-09eff4fc80c0",
+          "localDate": "2026-10-04",
+          "status": "valid",
+          "placement": "pending",
+          "qualityScore": 0.97,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1560,
+          "creditedSeconds": 1560,
+          "growthDelta": 1200,
+          "taskType": "Refactor",
+          "flags": [],
+          "workItemTitleAtScoring": "Chăm chút trải nghiệm nhỏ"
+        },
+        {
+          "id": "f58ba72e-48c2-45b0-a068-95547db569ac",
+          "localDate": "2026-10-16",
+          "status": "valid",
+          "placement": "pending",
+          "qualityScore": 0.72,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1260,
+          "creditedSeconds": 1260,
+          "growthDelta": 700,
+          "taskType": "Refactor",
+          "flags": [],
+          "workItemTitleAtScoring": "Chăm chút trải nghiệm nhỏ"
+        },
+        {
+          "id": "df5a74c1-d196-4692-bd3a-578002cd1a13",
+          "localDate": "2026-10-19",
+          "status": "valid",
+          "placement": "pending",
+          "qualityScore": 0.77,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1320,
+          "creditedSeconds": 1320,
+          "growthDelta": 800,
+          "taskType": "Refactor",
+          "flags": [],
+          "workItemTitleAtScoring": "Chăm chút trải nghiệm nhỏ"
+        },
+        {
+          "id": "d7f5d7cf-e2c6-4f23-ac80-3bed1e492d02",
+          "localDate": "2026-10-22",
+          "status": "valid",
+          "placement": "pending",
+          "qualityScore": 0.82,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1380,
+          "creditedSeconds": 1380,
+          "growthDelta": 900,
+          "taskType": "Refactor",
+          "flags": [],
+          "workItemTitleAtScoring": "Chăm chút trải nghiệm nhỏ"
+        },
+        {
+          "id": "4c6624bc-18dc-4e21-83a4-6290c2fdc81a",
+          "localDate": "2026-10-25",
+          "status": "valid",
+          "placement": "pending",
+          "qualityScore": 0.87,
+          "grossSeconds": 1800,
+          "effectiveSeconds": 1440,
+          "creditedSeconds": 1440,
+          "growthDelta": 1000,
+          "taskType": "Refactor",
+          "flags": [],
+          "workItemTitleAtScoring": "Chăm chút trải nghiệm nhỏ"
+        }
+      ]
+    }
+  ],
+  "materialized": true,
+  "nextCursor": null,
+  "totalSessions": 38,
+  "validCount": 36,
+  "cancelledCount": 1,
+  "pendingCount": 14,
+  "branchCount": 24,
+  "creditedByType": [
+    {
+      "taskType": "Analysis",
+      "creditedSeconds": "8460"
+    },
+    {
+      "taskType": "Design",
+      "creditedSeconds": "8460"
+    },
+    {
+      "taskType": "Testing",
+      "creditedSeconds": "8460"
+    },
+    {
+      "taskType": "Refactor",
+      "creditedSeconds": "8460"
+    },
+    {
+      "taskType": "Documentation",
+      "creditedSeconds": "8460"
+    },
+    {
+      "taskType": "Learning",
+      "creditedSeconds": "8460"
+    }
+  ],
+  "snapshotToken": "eyJPd25lciI6IjAxYTIxZTg3LWFiMzktNzg4Mi1iZmU3LTBmZTY0NjZjYjFjYSIsIk1vbnRoIjoiMjAyNi0xMCIsIkFzT2YiOiIyMDI2LTEwLTMxIiwiR2VuZXJhdGlvbiI6OTl9",
+  "clusters": [
+    {
+      "id": "3-valid-pending",
+      "status": "valid",
+      "placement": "pending",
+      "count": 6
+    },
+    {
+      "id": "13-valid-branch",
+      "status": "valid",
+      "placement": "branch",
+      "count": 6
+    },
+    {
+      "id": "21-cancelled-pending",
+      "status": "cancelled",
+      "placement": "pending",
+      "count": 1
+    },
+    {
+      "id": "21-invalid-pending",
+      "status": "invalid",
+      "placement": "pending",
+      "count": 1
+    },
+    {
+      "id": "21-valid-pending",
+      "status": "valid",
+      "placement": "pending",
+      "count": 6
+    },
+    {
+      "id": "22-valid-branch",
+      "status": "valid",
+      "placement": "branch",
+      "count": 6
+    },
+    {
+      "id": "28-valid-branch",
+      "status": "valid",
+      "placement": "branch",
+      "count": 6
+    },
+    {
+      "id": "30-valid-branch",
+      "status": "valid",
+      "placement": "branch",
+      "count": 6
+    }
+  ]
+}

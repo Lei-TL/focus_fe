@@ -1,33 +1,39 @@
-import type { TextStyle, ViewStyle } from 'react-native';
+import { Platform, type TextStyle, type ViewStyle } from 'react-native';
 
 export const darkColors = {
   background: '#0B192D',
-  backgroundDeep: '#081426',
-  surface: '#12243C',
-  surfaceMuted: '#192E49',
+  backgroundDeep: '#071120',
+  surface: '#102035',
+  surfaceMuted: 'rgba(255, 255, 255, 0.055)',
+  surfaceRaised: '#162A44',
   primary: '#8BCCFF',
-  primaryDeep: '#B4DFFF',
-  primarySoft: '#193B5D',
-  action: '#2565CC',
-  hero: '#163C66',
+  primaryDeep: '#C9E7FF',
+  primarySoft: 'rgba(139, 204, 255, 0.13)',
+  action: '#2B67C7',
+  hero: '#143154',
   accent: '#93D5FF',
-  accentSoft: '#173A52',
+  accentSoft: 'rgba(147, 213, 255, 0.12)',
   accentText: '#A4E2FF',
+  warm: '#F4B86A',
+  warmSoft: 'rgba(244, 184, 106, 0.16)',
+  warmBorder: 'rgba(244, 184, 106, 0.32)',
+  warmText: '#F8D19E',
   moss: '#9CDACB',
   sky: '#82C1FF',
   skySoft: '#1B3554',
   cream: '#102137',
-  text: '#F1F6FF',
-  muted: '#B4C6DD',
-  border: '#344B66',
+  text: '#EDF3FB',
+  muted: '#9FB3CC',
+  border: 'rgba(186, 214, 247, 0.09)',
+  hairline: 'rgba(186, 214, 247, 0.055)',
   warning: '#FFC16A',
   danger: '#FF9C9C',
-  dangerSoft: '#462539',
+  dangerSoft: 'rgba(255, 140, 140, 0.14)',
   dangerAction: '#B43447',
   white: '#FFFFFF',
   onDark: '#F1F6FF',
   onDarkMuted: '#DCEAFF',
-  overlay: 'rgba(2, 8, 19, 0.72)',
+  overlay: 'rgba(4, 10, 20, 0.76)',
   transparent: 'transparent',
 } as const;
 
@@ -37,42 +43,46 @@ export type AppColors = { readonly [Role in keyof typeof darkColors]: string };
 export const colors = darkColors;
 
 export const lightColors = {
-  action: '#245C78',
+  action: '#256085',
   hero: '#153F57',
   warning: '#814900',
   dangerAction: '#AC4029',
-  background: '#F7F2E8',
-  backgroundDeep: '#EFE7D7',
-  surface: '#FFFDF8',
-  surfaceMuted: '#F2EBDD',
-  primary: '#2E5A43',
-  primaryDeep: '#1F3D2E',
-  primarySoft: '#E3EBDD',
-  accent: '#D9822B',
-  accentSoft: '#F8E7D2',
-  /** Warm brown for text/icons on `accentSoft` (6.51:1). */
-  accentText: '#6E4A22',
-  moss: '#7E9B6A',
-  sky: '#A8C6C1',
-  skySoft: '#EAF2E6',
-  cream: '#FBF4E4',
-  text: '#1E2A22',
-  muted: '#64705F',
-  border: '#E5DCCB',
-  /** 4.86:1 on `dangerSoft`, 5.97:1 on `surface`; still a warm brick red. */
+  background: '#F6F3EC',
+  backgroundDeep: '#ECE7DC',
+  surface: '#FFFFFF',
+  surfaceMuted: 'rgba(29, 52, 66, 0.045)',
+  surfaceRaised: '#FFFFFF',
+  primary: '#245C78',
+  primaryDeep: '#153F57',
+  primarySoft: '#DCEEF5',
+  accent: '#286B87',
+  accentSoft: '#E2F1F6',
+  accentText: '#214C61',
+  warm: '#C27422',
+  warmSoft: '#F8EBDC',
+  warmBorder: 'rgba(194, 116, 34, 0.28)',
+  warmText: '#8A4E10',
+  moss: '#6A9C96',
+  sky: '#83B9D0',
+  skySoft: '#E4F2F7',
+  cream: '#F4F9FC',
+  text: '#1B2D3B',
+  muted: '#5A6E7D',
+  border: 'rgba(29, 52, 66, 0.10)',
+  hairline: 'rgba(29, 52, 66, 0.07)',
   danger: '#AC4029',
   dangerSoft: '#F7E4DE',
   white: '#FFFFFF',
-  onDark: '#F4EFE3',
-  onDarkMuted: '#C9D4C4',
-  overlay: 'rgba(20, 40, 29, 0.42)',
+  onDark: '#F1F8FC',
+  onDarkMuted: '#E1F1F7',
+  overlay: 'rgba(15, 40, 55, 0.42)',
   transparent: 'transparent',
 } as const satisfies AppColors;
 
 export const lightGradients = {
-  hero: ['#1F3D2E', '#3F6B50'] as const,
-  garden: ['#EAF2E6', '#FBF4E4'] as const,
-  warm: ['#F6E8CF', '#F7F2E8'] as const,
+  hero: ['#153F57', '#316E8A'] as const,
+  garden: ['#E4F2F7', '#F4F9FC'] as const,
+  warm: ['#E0F0F7', '#EDF5F9'] as const,
 } as const;
 
 export const gradients = {
@@ -103,11 +113,16 @@ export const radius = {
 } as const;
 
 export const fonts = {
-  regular: 'BeVietnamPro_400Regular',
-  medium: 'BeVietnamPro_500Medium',
-  semibold: 'BeVietnamPro_600SemiBold',
-  bold: 'BeVietnamPro_700Bold',
-  extrabold: 'BeVietnamPro_800ExtraBold',
+  regular: 'PlusJakartaSans_400Regular',
+  medium: 'PlusJakartaSans_500Medium',
+  semibold: 'PlusJakartaSans_600SemiBold',
+  bold: 'PlusJakartaSans_700Bold',
+  extrabold: 'PlusJakartaSans_800ExtraBold',
+  mono: Platform.select({
+    ios: 'Menlo',
+    android: 'monospace',
+    default: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+  }),
 } as const;
 
 /**
@@ -116,29 +131,29 @@ export const fonts = {
  */
 export const text = {
   display: {
-    fontFamily: fonts.extrabold,
-    fontSize: 34,
+    fontFamily: fonts.bold,
+    fontSize: 32,
     lineHeight: 40,
-    letterSpacing: -0.8,
+    letterSpacing: -0.6,
     color: colors.text,
   },
   h1: {
-    fontFamily: fonts.extrabold,
-    fontSize: 28,
+    fontFamily: fonts.bold,
+    fontSize: 26,
     lineHeight: 34,
-    letterSpacing: -0.4,
+    letterSpacing: -0.35,
     color: colors.text,
   },
   h2: {
-    fontFamily: fonts.bold,
-    fontSize: 22,
+    fontFamily: fonts.semibold,
+    fontSize: 21,
     lineHeight: 28,
     letterSpacing: -0.2,
     color: colors.text,
   },
   h3: {
-    fontFamily: fonts.bold,
-    fontSize: 17,
+    fontFamily: fonts.semibold,
+    fontSize: 16,
     lineHeight: 22,
     color: colors.text,
   },
@@ -181,7 +196,7 @@ export const text = {
     color: colors.text,
   },
   number: {
-    fontFamily: fonts.extrabold,
+    fontFamily: fonts.bold,
     fontSize: 24,
     lineHeight: 30,
     fontVariant: ['tabular-nums' as const],
@@ -191,18 +206,18 @@ export const text = {
 
 export const shadows = {
   card: {
-    shadowColor: colors.backgroundDeep,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.08,
-    shadowRadius: 24,
+    shadowColor: '#020812',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
     elevation: 2,
   },
   floating: {
-    shadowColor: colors.backgroundDeep,
+    shadowColor: '#020812',
     shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.16,
-    shadowRadius: 28,
-    elevation: 6,
+    shadowOpacity: 0.34,
+    shadowRadius: 24,
+    elevation: 8,
   },
   tabBar: {
     shadowColor: colors.backgroundDeep,
@@ -217,4 +232,18 @@ export const layout = {
   screenPadding: spacing.lg,
   screenGap: spacing.md,
   maxContentWidth: 560,
+} as const;
+
+/**
+ * The monthly tree's own world: sky behind the tree, bark for the ground and
+ * secondary ink, leaf indigo for the one primary action, paper below ground.
+ */
+export const treeWorld = {
+  sky: '#E6F3FA',
+  paper: '#FBFCFD',
+  bark: '#7A4A2C',
+  leaf: '#2B5BA8',
+  ink: '#1F2B3A',
+  muted: '#55667A',
+  rule: '#DCE4EB',
 } as const;

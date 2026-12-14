@@ -30,6 +30,8 @@ export type SessionEventsStream = {
   evidence: SessionEventsEvidence;
   // Sends whatever is queued, waited at most SESSION_END_FLUSH_DEADLINE_MS.
   flushBeforeEnd: () => Promise<void>;
+  recordPause: () => void;
+  recordResume: () => void;
 };
 
 function recordableState(state: AppStateStatus): RecordedAppState {
@@ -40,7 +42,7 @@ function recordableState(state: AppStateStatus): RecordedAppState {
 
 // One stream per provider: the heartbeat interval, the flush timer and the
 // AppState listener all live here, not in a screen that can remount.
-export function useSessionEvents(sessionId: string | null): SessionEventsStream {
+export function useSessionEvents(sessionId: string | null, isPaused = false): SessionEventsStream {
   // React Native 0.88 types `AppState.currentState` as `string | null`, but at
   // runtime it only carries `AppStateStatus` values.
   const initialState = AppState.currentState as AppStateStatus;
@@ -51,7 +53,19 @@ export function useSessionEvents(sessionId: string | null): SessionEventsStream 
   const [appState, setAppState] = useState<AppStateStatus>(initialState);
   const publisherRef = useRef<SessionEventPublisher | null>(null);
   const lastRecordedStateRef = useRef<RecordedAppState>(recordableState(initialState));
+  const pausedRef = useRef(isPaused);
   const mountedRef = useRef(true);
+
+  useEffect(() => {
+    pausedRef.current = isPaused;
+    const publisher = publisherRef.current;
+    if (!publisher) return;
+    if (isPaused) {
+      publisher.pauseHeartbeat();
+    } else if (lastRecordedStateRef.current !== 'background') {
+      publisher.resumeHeartbeat();
+    }
+  }, [isPaused]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -78,6 +92,9 @@ export function useSessionEvents(sessionId: string | null): SessionEventsStream 
     });
     publisherRef.current = publisher;
     publisher.start();
+    if (pausedRef.current || lastRecordedStateRef.current === 'background') {
+      publisher.pauseHeartbeat();
+    }
 
     return () => {
       publisher.dispose();
@@ -108,7 +125,9 @@ export function useSessionEvents(sessionId: string | null): SessionEventsStream 
         if (lastRecordedStateRef.current === 'background') {
           lastRecordedStateRef.current = 'active';
           publisher?.enqueue('Foreground');
-          publisher?.resumeHeartbeat();
+          if (!pausedRef.current) {
+            publisher?.resumeHeartbeat();
+          }
         }
       }
       // `inactive` and other platform states do not change the recorded pair.
@@ -128,10 +147,24 @@ export function useSessionEvents(sessionId: string | null): SessionEventsStream 
     await publisherRef.current?.flushWithin(SESSION_END_FLUSH_DEADLINE_MS);
   }, []);
 
+  const recordPause = useCallback(() => {
+    const publisher = publisherRef.current;
+    publisher?.pauseHeartbeat();
+    publisher?.enqueue('Paused');
+  }, []);
+
+  const recordResume = useCallback(() => {
+    const publisher = publisherRef.current;
+    publisher?.enqueue('Resumed');
+    if (lastRecordedStateRef.current === 'active') {
+      publisher?.resumeHeartbeat();
+    }
+  }, []);
+
   const evidence = useMemo<SessionEventsEvidence>(
     () => ({ ...stats, appState }),
     [stats, appState]
   );
 
-  return { evidence, flushBeforeEnd };
+  return { evidence, flushBeforeEnd, recordPause, recordResume };
 }

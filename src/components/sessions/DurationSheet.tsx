@@ -52,14 +52,14 @@ export function DurationSheet({ minutes, onApply, onDismiss }: Props) {
               accessibilityRole="radio"
               accessibilityState={{ checked }}
               onPress={() => setChoice(value)}
-              style={[styles.row, { borderBottomColor: colors.border }]}
+              style={[styles.row, { borderBottomColor: colors.hairline }]}
               testID={`session-duration-${value}`}
             >
               <Text style={[styles.label, { color: colors.text }]}>{label}</Text>
               <Ionicons
-                color={checked ? colors.primary : colors.muted}
+                color={checked ? colors.warm : colors.muted}
                 name={checked ? 'radio-button-on-outline' : 'radio-button-off-outline'}
-                size={26}
+                size={24}
               />
             </PressableScale>
           );
@@ -107,5 +107,5 @@ const styles = StyleSheet.create({
   },
   label: { flexShrink: 1, fontFamily: fonts.medium, fontSize: 18, lineHeight: 26 },
   estimate: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, fontVariant: ['tabular-nums'] },
-  apply: { minHeight: 56, borderRadius: 12 },
+  apply: { minHeight: 54 },
 });

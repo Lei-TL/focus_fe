@@ -11,7 +11,7 @@ export type DisplayPreferences = {
 };
 
 export const defaultPreferences: DisplayPreferences = {
-  theme: 'dark',
+  theme: 'auto',
   durationMinutes: null,
   windEnabled: true,
   reduceMotion: false,
@@ -26,8 +26,12 @@ export async function readPreferences(userId: string): Promise<DisplayPreference
     if (!raw) return defaultPreferences;
     const value = JSON.parse(raw);
     const minutes = value?.durationMinutes;
+    const theme: ThemeMode =
+      value?.theme === 'light' || value?.theme === 'dark' || value?.theme === 'system' || value?.theme === 'auto'
+        ? value.theme
+        : 'auto';
     return {
-      theme: value?.theme === 'system' ? 'system' : 'dark',
+      theme,
       durationMinutes: typeof minutes === 'number' && clampSessionMinutes(minutes) === minutes ? minutes : null,
       windEnabled: value?.windEnabled !== false,
       reduceMotion: value?.reduceMotion === true,

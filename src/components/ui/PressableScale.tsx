@@ -105,9 +105,10 @@ export function PressableScale({
   const opacity = inner.opacity ?? 1;
 
   function animate(toValue: number) {
-    Animated.timing(progress, {
+    Animated.spring(progress, {
       toValue,
-      duration: 150,
+      tension: 260,
+      friction: 22,
       useNativeDriver: Platform.OS !== 'web',
     }).start();
   }

@@ -33,7 +33,7 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
   SafeAreaProvider: ({ children }: PropsWithChildren) => children,
 }));
-jest.mock('@expo-google-fonts/be-vietnam-pro', () => ({ useFonts: jest.fn() }));
+jest.mock('@expo-google-fonts/plus-jakarta-sans', () => ({ useFonts: jest.fn() }));
 jest.mock('expo-router', () => {
   const Navigator = ({ children }: PropsWithChildren) => children;
   return {
@@ -61,7 +61,7 @@ afterEach(() => jest.restoreAllMocks());
 test('fourTabsAndProtectedProfile', async () => {
   const tabs = render(<TabLayout />);
   expect(screen.getAllByText(/.+/).map(node => node.props.children)).toEqual([
-    'Workspace', 'Tập trung', 'Vườn', 'Thống kê',
+    'Công việc', 'Tập trung', 'Vườn', 'Thống kê',
   ]);
   tabs.unmount();
   const root = render(<RootLayout />);
@@ -89,27 +89,22 @@ test('keeps profile choices on this device and restores wind when reduced motion
   fireEvent.press(screen.getByTestId('session-duration-apply'));
   expect(screen.getByText('25 phút')).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: /Chủ đề/ }));
-  fireEvent.press(screen.getByText('Theo hệ thống'));
-  const wind = () => screen.getByRole('switch', { name: 'Gió trong Vườn' });
+  fireEvent.press(screen.getByText('Sáng'));
   const motion = () => screen.getByRole('switch', { name: 'Giảm chuyển động' });
-  expect(wind()).toBeChecked();
+  expect(screen.queryByRole('switch', { name: 'Gió trong Vườn' })).toBeNull();
   fireEvent(motion(), 'valueChange', true);
-  expect(wind()).toBeDisabled();
-  expect(wind()).not.toBeChecked();
   await waitFor(async () => expect(await readPreferences('a')).toMatchObject({
-    theme: 'system', durationMinutes: 25, windEnabled: true, reduceMotion: true,
+    theme: 'light', durationMinutes: 25, reduceMotion: true,
   }));
   app.unmount();
   render(view());
-  expect(await screen.findByText('Theo hệ thống')).toBeTruthy();
+  expect(await screen.findByText('Sáng')).toBeTruthy();
   expect(screen.getByText('25 phút')).toBeTruthy();
   fireEvent(motion(), 'valueChange', false);
-  expect(wind()).toBeChecked();
-  fireEvent(wind(), 'valueChange', false);
-  expect((await readPreferences('a')).windEnabled).toBe(false);
+  await waitFor(async () => expect((await readPreferences('a')).reduceMotion).toBe(false));
 });
 
-test('pops to the previous screen or restores Workspace on direct entry, and delegates logout', async () => {
+test('pops to the previous screen or restores Workspace on direct entry, and confirms logout', async () => {
   render(view());
   await act(async () => {});
   fireEvent.press(screen.getByRole('button', { name: 'Quay lại' }));
@@ -118,5 +113,7 @@ test('pops to the previous screen or restores Workspace on direct entry, and del
   fireEvent.press(screen.getByRole('button', { name: 'Quay lại' }));
   expect(mockReplace).toHaveBeenCalledWith('/(tabs)/tasks');
   fireEvent.press(screen.getByTestId('profile-logout'));
+  expect(mockLogout).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByTestId('profile-logout-confirm-confirm'));
   expect(mockLogout).toHaveBeenCalledTimes(1);
 });

@@ -70,7 +70,7 @@ export function ConfirmDialog({
           contentContainerStyle={styles.body}
           accessibilityRole="alert"
           accessibilityViewIsModal
-          style={[styles.dialog, { backgroundColor: colors.surface }]}
+          style={[styles.dialog, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}
           testID={`${testIDPrefix}-dialog`}
         >
           <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
@@ -123,19 +123,21 @@ const styles = StyleSheet.create({
   },
   dialog: {
     width: '100%',
-    maxWidth: 380,
+    maxWidth: 360,
     flexGrow: 0,
     flexShrink: 1,
-    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderRadius: radius.lg,
     ...shadows.floating,
   },
   body: {
-    gap: spacing.sm,
+    gap: spacing.md,
     padding: spacing.xl,
   },
   title: {
     ...text.h2,
-    fontSize: 20,
+    fontFamily: fonts.semibold,
+    fontSize: 19,
     lineHeight: 26,
   },
   errorBox: {

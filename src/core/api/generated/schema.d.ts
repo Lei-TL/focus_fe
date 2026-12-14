@@ -2,7 +2,7 @@
  * GENERATED — không sửa tay. Chạy npm run gen:api
  *
  * Sinh từ OpenAPI của Focus_Be (contracts/openapi.json) bằng openapi-typescript.
- * OpenAPI SHA-256: ee19f937aa544dae1eb826b8da9867807130b8dcbe106aa97f69090e01d03e1b
+ * OpenAPI SHA-256: c35469b17e4293c742b1c8785ebd8d77c41b74fdc3e0a6c846392db970c4497e
  */
 
 export interface paths {
@@ -508,7 +508,7 @@ export interface components {
             /** @enum {string} */
             source: "Device" | "VsCode";
             /** @enum {string} */
-            type: "Heartbeat" | "Foreground" | "Background" | "Killed";
+            type: "Heartbeat" | "Foreground" | "Background" | "Killed" | "Paused" | "Resumed";
         };
         SessionHistoryItem: {
             /** Format: int32 */

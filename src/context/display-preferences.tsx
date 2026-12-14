@@ -15,7 +15,7 @@ type DisplaySettings = {
   setReduceMotion: (enabled: boolean) => void;
 };
 const PreferencesContext = createContext<DisplaySettings | null>(null);
-type AccountProps = PropsWithChildren<{ userId: string | null }>;
+type AccountProps = PropsWithChildren<{ userId: string | null; timeZoneId?: string | null }>;
 
 function useSystemReduceMotion() {
   // Stay still until the initial read resolves. A newer live event takes priority.
@@ -37,7 +37,7 @@ function useSystemReduceMotion() {
   return reduced;
 }
 
-function AccountPreferences({ userId, children }: AccountProps) {
+function AccountPreferences({ userId, timeZoneId, children }: AccountProps) {
   const systemReduceMotion = useSystemReduceMotion();
   const [saved, setSaved] = useState<DisplayPreferences | null>(userId ? null : defaultPreferences);
   const [changes, setChanges] = useState<Partial<DisplayPreferences> | null>(null);
@@ -68,7 +68,7 @@ function AccountPreferences({ userId, children }: AccountProps) {
   }), [preferences, ready, reduceMotion, systemReduceMotion]);
   return (
     <PreferencesContext.Provider value={value}>
-      <AppThemeProvider mode={preferences.theme} onModeChange={setMode}>{children}</AppThemeProvider>
+      <AppThemeProvider mode={preferences.theme} onModeChange={setMode} timeZoneId={timeZoneId}>{children}</AppThemeProvider>
     </PreferencesContext.Provider>
   );
 }
